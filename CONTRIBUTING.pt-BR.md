@@ -362,8 +362,13 @@ npm test
 # Executar testes em modo watch
 npm run test:watch
 
-# Executar testes com cobertura
-npm run test:coverage
+# Conferir as definições de tipos (types/index.d.ts)
+npm run test:types
+
+# Testes em navegador (Chromium, Firefox, WebKit) contra o dist/
+# Só na primeira vez: npx playwright install
+npm run build
+npm run test:browser
 ```
 
 ### Escrevendo Testes

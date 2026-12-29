@@ -780,6 +780,13 @@ Cada branch contém as anteriores; `feat/packaging-and-docs` tem tudo. Suíte: 4
 
 **Atualização (2026-12-29):** a branch 12 fecha o que estava aberto; `fix/remaining-review-items` passa a conter tudo. Suíte: 428 testes. Não resta item aberto das duas rodadas além das "Pendências para v2.0".
 
+**Infraestrutura (2026-12-29, branch `chore/ci-types-browser-tests`, em cima da 12):**
+
+- CI em [.github/workflows/ci.yml](.github/workflows/ci.yml): lint, build e Jest em Node 18/20/22; verificação dos tipos; testes de navegador. Roda em push para `main` e em todo PR. Ainda não rodou no GitHub (a branch não foi enviada).
+- Tipos em [types/index.d.ts](types/index.d.ts), escritos à mão e publicados. `npm run test:types` compila [types/test.ts](types/test.ts); [types-sync.test.js](__tests__/types-sync.test.js) falha se métodos, opções, eventos, teclas ou chaves de idioma divergirem do código.
+- Testes de navegador em [e2e/](e2e/) (Playwright): 10 cenários de posicionamento, foco/teclado e formulário, em Chromium, Firefox e WebKit, contra o `dist/`.
+- Novos `devDependencies`: `typescript` e `@playwright/test`. Nenhuma dependência de runtime.
+
 **Mudanças de comportamento visíveis para quem atualiza** (todas no CHANGELOG, em "Changed"):
 
 1. `val()` devolve `null`, e não `""`, quando a option selecionada é `value=""` (item 47). O texto dessa option continua aparecendo, como placeholder.

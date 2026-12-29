@@ -29,6 +29,9 @@ src/
   utils/                # dom, debounce, decorators, diacritics, template, validation
   styles/               # vanilla-smart-select.css (único CSS, entry do build)
 __tests__/              # Testes Jest (jsdom) + setup.js
+e2e/                    # Testes Playwright em navegador real (layout, foco, top layer) + fixture.html
+types/                  # index.d.ts escrito à mão (publicado) + test.ts/tsconfig.json (só verificação)
+.github/workflows/ci.yml  # CI: lint, build, Jest (Node 18/20/22), tipos e navegador
 dist/                   # GERADO pelo Rollup — não editar
 docs/                   # Documentação do projeto
 examples/, examples-bootstrap/   # Demos HTML estáticos servidos via `npm run serve`
@@ -49,7 +52,9 @@ examples/, examples-bootstrap/   # Demos HTML estáticos servidos via `npm run s
 | `npm run dev`      | Rollup em modo watch.                                                    |
 | `npm test`         | Jest (env jsdom) sobre `__tests__/`.                                     |
 | `npm run test:watch` | Jest em modo watch.                                                    |
-| `npm run lint`     | ESLint sobre `src/` e `__tests__/`.                                      |
+| `npm run test:types` | `tsc` sobre `types/` — valida o `index.d.ts` contra `types/test.ts`.   |
+| `npm run test:browser` | Playwright (Chromium/Firefox/WebKit) sobre `e2e/`, contra o `dist/` — rode `npm run build` antes. |
+| `npm run lint`     | ESLint sobre `src/`, `__tests__/` e `e2e/`.                              |
 | `npm run format`   | Prettier write sobre `src/**/*.js`.                                      |
 | `npm run serve`    | `http-server` na porta 8080 — usado para abrir `examples/` no navegador. |
 | `npm run prepublishOnly` | Roda `build` automaticamente antes do `npm publish`.               |
@@ -73,6 +78,7 @@ examples/, examples-bootstrap/   # Demos HTML estáticos servidos via `npm run s
 ## Cuidados
 
 - **Não edite `dist/`** — é regerado pelo Rollup. Bump de `version` no `package.json` deve vir acompanhado de rebuild antes de publicar (o `prepublishOnly` cuida disso no `npm publish`).
+- **`types/index.d.ts` é escrito à mão** — mudou método público, opção, evento ou chave de idioma? Atualize o arquivo; `__tests__/types-sync.test.js` falha se ele divergir do código.
 - **Zero dependências de runtime é restrição rígida** — nunca adicione nada em `dependencies` ou `peerDependencies`. Novos `devDependencies` são ok.
 - Mantenha o bundle pequeno (o README anuncia ~20 KB gzipped para o build de navegador, com os estilos). Prefira estender módulos existentes a puxar helpers externos.
 - Existem dois entry points por um motivo: só `index.browser.js` deve importar CSS. Não adicione import de CSS no `index.js` nem em nada alcançável a partir dele — consumidores via bundler importam `./style.css` separadamente pelo mapa `exports`.

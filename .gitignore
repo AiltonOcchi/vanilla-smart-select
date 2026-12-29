@@ -26,3 +26,8 @@ coverage/
 # Temporary files
 *.tmp
 .cache/
+
+# Browser tests (Playwright)
+test-results/
+playwright-report/
+.playwright-mcp/
