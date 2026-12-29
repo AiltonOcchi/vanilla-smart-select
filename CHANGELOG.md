@@ -30,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `tags: true`, clicking the "create tag" row now creates and selects the tag. Previously only <kbd>Enter</kbd> worked; the click did nothing.
 - Accessibility: the rendered combobox now has an accessible name. It takes it from the `ariaLabel` option, from the `aria-labelledby` / `aria-label` of the original `<select>`, or from its `<label>` elements, and its description from the `ariaDescribedBy` option or the select's `aria-describedby`. The `ariaLabel` and `ariaDescribedBy` options were documented but had no effect.
 - Clicking the `<label>` of an enhanced select now focuses the component, as it does for a native select.
+- Importing the package where there is no `navigator` (server-side rendering on Node 18 / 20) no longer throws `navigator is not defined`. Language detection falls back to English there.
+- A failed initialization leaves the element untouched. Invalid options, a non-`<select>` element or a `<select>` without a parent are now rejected before anything is changed; before, the element could keep a `data-vs-initializing` attribute and a half-built instance, and invalid options passed when re-initializing destroyed the instance that was working.
+- Initializing on a `<select>` that has no parent element now throws a descriptive error instead of `Cannot read properties of null`.
+- `instance.once(event, handler)` handlers can now be removed with `instance.off(event, handler)`, and are removed even if the handler throws.
+- Documentation: the import examples used `vanilla-smart-select/i18n` and `vanilla-smart-select/dist/vanilla-smart-select.min.css`, which the package does not export. They now use `vanilla-smart-select` and `vanilla-smart-select/style.css`.
 
 ## [1.0.6] - 2026-08-15
 

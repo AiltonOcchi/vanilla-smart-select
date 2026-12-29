@@ -205,7 +205,7 @@ Cada instância de `VanillaSmartSelect` adiciona seus próprios listeners em `do
 
 ---
 
-### 13. `BaseAdapter.trigger` descarta silenciosamente o 4º argumento (event options)
+### 13. ✅ `BaseAdapter.trigger` descarta silenciosamente o 4º argumento (event options)
 
 [BaseAdapter.trigger](src/adapters/BaseAdapter.js#L45-L49) aceita `(element, eventName, detail)` — apenas 3 parâmetros. `EventEmitter.trigger` aceita um quarto `options` (para configurar `bubbles`, `cancelable`, etc.). Adapters que tentem passar opções via `this.trigger(...)` têm o argumento descartado sem aviso.
 
@@ -553,7 +553,7 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Compat:** minor.
 
-#### 41. README manda importar um subpath que não existe
+#### 41. ✅ README manda importar um subpath que não existe
 
 [README.md:285](README.md#L285) e [README.md:609](README.md#L609) usam `import { getLanguage } from 'vanilla-smart-select/i18n'`. O `exports` do `package.json` só tem `.` e `./style.css`.
 
@@ -563,7 +563,9 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Compat:** patch (só doc).
 
-#### 42. Importar o pacote sem `navigator` lança erro
+**Resolvido:** commit `5535e38` (branch `fix/packaging-and-init`). README em inglês e português importam `getLanguage` da raiz do pacote. [dist-builds.test.js](__tests__/dist-builds.test.js) verifica que todo import do pacote nos READMEs está no `exports`.
+
+#### 42. ✅ Importar o pacote sem `navigator` lança erro
 
 [src/constants/defaults.js:69](src/constants/defaults.js#L69) chama `detectBrowserLanguage()` no import; [src/i18n/index.js:59](src/i18n/index.js#L59) acessa `navigator` sem verificar.
 
@@ -572,6 +574,8 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 **Sugestão:** `detectBrowserLanguage()` devolve `"en"` quando `navigator` não existe.
 
 **Compat:** patch.
+
+**Resolvido:** commit `430cc75` (branch `fix/packaging-and-init`). `detectBrowserLanguage()` devolve `"en"` sem `navigator`. Conferido também com `require` do build CJS após `delete globalThis.navigator`. Regressão em [init-robustness.test.js](__tests__/init-robustness.test.js).
 
 #### 43. Opções documentadas e nunca lidas
 
@@ -603,11 +607,23 @@ Encontrado no lote 7. [API.md:655-680](API.md#L655-L680) e [README.md:658-664](R
 
 **Compat:** decisão (D5).
 
+#### 53. A documentação manda importar o CSS por um caminho que o `exports` bloqueia
+
+Encontrado ao escrever o teste do item 41. README (inglês e português) e `docs/*/index.html` e `getting-started.html` instruíam `import 'vanilla-smart-select/dist/vanilla-smart-select.min.css'`. O `exports` só expõe `./style.css` (a versão não minificada).
+
+**Evidência (confirmado):** `import.meta.resolve('vanilla-smart-select/dist/vanilla-smart-select.min.css')` → `ERR_PACKAGE_PATH_NOT_EXPORTED`; `vanilla-smart-select/style.css` resolve. Bundlers que respeitam `exports` (webpack 5, Vite) falham do mesmo jeito.
+
+**Compat:** patch (doc). Ver D7 para a parte do `package.json`.
+
+**Resolvido (documentação):** commit `5535e38` (branch `fix/packaging-and-init`). Os seis pontos passaram a usar `vanilla-smart-select/style.css`. **Em aberto (D7):** quem já seguiu a instrução antiga continua com o import quebrado; acrescentar `"./dist/*": "./dist/*"` ao `exports` o faria funcionar (mudança aditiva) e exporia também o CSS minificado.
+
 #### 45. Tamanho anunciado desatualizado
 
 **Evidência (confirmado):** `dist/vanilla-smart-select.min.js` tem 17,7 KB gzip (66 KB minificado); o README anuncia ~15 KB. A tabela de diacríticos responde por boa parte.
 
 **Sugestão:** atualizar o número ou avaliar `String.prototype.normalize('NFD')` no lugar da tabela.
+
+**Medição após os lotes 5–7 e os itens 30, 34, 35, 42, 46, 48:** 70,4 KB minificado, 18,8 KB gzip. O número aparece em `README.md`, `README.pt-BR.md`, `docs/en/index.html`, `docs/pt/index.html` e `CLAUDE.md`. Não alterado: é a escolha de D8.
 
 **Compat:** patch.
 
@@ -615,13 +631,15 @@ Encontrado no lote 7. [API.md:655-680](API.md#L655-L680) e [README.md:658-664](R
 
 ### 🔵 Menor
 
-#### 46. Falha de init deixa resíduos
+#### 46. ✅ Falha de init deixa resíduos
 
 **Evidência (confirmado):** init em elemento que não é `<select>` lança, mas deixa `data-vs-initializing="true"` e `_vanillaSmartSelect` no elemento. Init em `<select>` fora do DOM lança `Cannot read properties of null (reading 'insertBefore')`.
 
 **Sugestão:** validar a tag e o `parentNode` antes de tocar no elemento; mensagem de erro clara para select desanexado.
 
 **Compat:** patch.
+
+**Resolvido:** commit `430cc75` (branch `fix/packaging-and-init`). Tag, `parentNode` e opções são validados antes de tocar no elemento; opções inválidas num reinit não destroem mais a instância que estava funcionando. Regressão em [init-robustness.test.js](__tests__/init-robustness.test.js).
 
 #### 47. Option `value=""` selecionada é tratada como seleção real
 
@@ -631,13 +649,15 @@ Encontrado no lote 7. [API.md:655-680](API.md#L655-L680) e [README.md:658-664](R
 
 **Compat:** patch.
 
-#### 48. `once()` não pode ser removido com `off(evento, handler)`
+#### 48. ✅ `once()` não pode ser removido com `off(evento, handler)`
 
 [src/core/EventEmitter.js:36-43](src/core/EventEmitter.js#L36-L43) registra um wrapper; `off` com o handler original não o encontra. Se o handler lançar, o wrapper nunca é removido.
 
 **Evidência (leitura).**
 
 **Compat:** patch.
+
+**Resolvido:** commit `430cc75` (branch `fix/packaging-and-init`). O wrapper guarda o handler original (`.listener`) e se remove antes de chamá-lo. Regressão em [init-robustness.test.js](__tests__/init-robustness.test.js).
 
 #### 49. Pontos a verificar em navegador real
 
@@ -725,6 +745,11 @@ Como usar nos próximos lotes:
 - **D4 (item 38):** `multiple: true` em `<select>` simples deve definir `element.multiple = true`, ou só avisar com `console.warn`?
 - **D5 (itens 43, 44, 52):** para cada opção e evento não implementado, implementar ou retirar da documentação? Retirar de `defaults.js` ou de `constants/events.js` é breaking.
 - **D6:** confirmar as releases da tabela (1.0.7 para os lotes 5–7, 1.1.0 para 8–10).
+- **D7 (item 53):** acrescentar `"./dist/*": "./dist/*"` ao `exports` do `package.json`, para o import antigo do CSS voltar a funcionar?
+- **D8 (item 45):** atualizar o tamanho anunciado para ~70 KB / ~19 KB gzip, ou reduzir o bundle (trocar a tabela de diacríticos por `normalize('NFD')`) para manter os ~15 KB?
+- **D9 (item 47):** uma option `value=""` selecionada deve deixar de contar como seleção? Hoje o texto dela aparece como se fosse o valor escolhido; quem usa essa option como placeholder passaria a ver o `placeholder` da lib (vazio, se não configurado), e `val()` passaria de `""` para `null`.
+- **D10 (item 40):** os named exports do build UMD devem ficar pendurados na classe global (`VanillaSmartSelect.getLanguage`, `.EVENTS`, ...)? Nenhuma página da documentação mostra hoje como obtê-los via `<script>`.
+- **D11 (item 33):** nome e alcance do método público para reler o `<select>` (`refresh()`), e se a lib deve reagir sozinha a `form.reset()` e ao `change` nativo.
 
 ---
 
