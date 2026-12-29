@@ -112,6 +112,10 @@ class ResultsAdapter extends BaseAdapter {
       const resultEl = e.target.closest(".vs-result");
       if (!resultEl) return;
 
+      // Disabled items are never highlighted by the pointer: a highlighted
+      // item is what Enter selects.
+      if (resultEl.classList.contains("vs-result--disabled")) return;
+
       const index = parseInt(resultEl.dataset.index, 10);
       this.results.highlight(index);
     };
@@ -506,64 +510,30 @@ class ResultsAdapter extends BaseAdapter {
    * @private
    */
   _autoHighlightFirst(results) {
-    // Find first non-disabled item
-    for (let i = 0; i < results.length; i++) {
-      const item = results[i];
+    // Walk the results in rendered order. flatIndex counts rendered items
+    // only (group headers are not items), which is the index highlight()
+    // and aria-activedescendant work with.
+    let flatIndex = 0;
 
-      // Skip groups - look into children
-      if (item.children && Array.isArray(item.children)) {
-        // For groups, find first non-disabled child
-        for (let j = 0; j < item.children.length; j++) {
-          if (!item.children[j].disabled) {
-            // Calculate the actual index in the flattened results
-            const flatIndex = this._getFlatIndexForGroupChild(results, i, j);
-            this.results.highlight(flatIndex);
+    for (const item of results) {
+      const renderedItems =
+        item.children && Array.isArray(item.children) ? item.children : [item];
 
-            // Update ARIA activedescendant
-            if (this.instance.accessibilityManager) {
-              this.instance.accessibilityManager.updateActiveDescendant(
-                flatIndex,
-              );
-            }
-            return;
-          }
-        }
-      } else {
-        // Regular item - highlight if not disabled
-        if (!item.disabled) {
-          this.results.highlight(i);
+      for (const renderedItem of renderedItems) {
+        if (!renderedItem.disabled) {
+          this.results.highlight(flatIndex);
 
           // Update ARIA activedescendant
           if (this.instance.accessibilityManager) {
-            this.instance.accessibilityManager.updateActiveDescendant(i);
+            this.instance.accessibilityManager.updateActiveDescendant(
+              flatIndex,
+            );
           }
           return;
         }
-      }
-    }
-  }
-
-  /**
-   * Get flat index for a child within a group
-   * @param {Array} results - All results
-   * @param {number} groupIndex - Group index
-   * @param {number} childIndex - Child index within group
-   * @returns {number} Flat index
-   * @private
-   */
-  _getFlatIndexForGroupChild(results, groupIndex, childIndex) {
-    let flatIndex = 0;
-
-    for (let i = 0; i < groupIndex; i++) {
-      if (results[i].children) {
-        flatIndex += results[i].children.length;
-      } else {
         flatIndex++;
       }
     }
-
-    flatIndex += childIndex;
-    return flatIndex;
   }
 
   /**
@@ -572,6 +542,9 @@ class ResultsAdapter extends BaseAdapter {
    */
   selectItem(item) {
     if (!this.dataAdapter) return;
+
+    // Disabled items cannot be selected, whatever the entry point
+    if (!item || item.disabled) return;
 
     // Try to select the item - returns false if limit reached or already selected
     const selectionSuccess = this.dataAdapter.select(item);

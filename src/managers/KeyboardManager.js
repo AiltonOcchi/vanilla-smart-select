@@ -206,33 +206,35 @@ class KeyboardManager {
 
     if (totalResults === 0) return;
 
-    let newIndex = currentIndex + direction;
-
-    // Wrap around
-    if (newIndex < 0) {
-      newIndex = totalResults - 1;
-    } else if (newIndex >= totalResults) {
-      newIndex = 0;
-    }
-
     // Get flat list of rendered items for checking disabled state
     const renderedItems = this._getFlatRenderedItems(results.results);
 
-    // Skip disabled items
-    while (renderedItems[newIndex]?.disabled) {
+    // Walk in the given direction, wrapping around, until an enabled item
+    // is found. The walk is bounded by the number of items: comparing
+    // against the starting index is not enough, because that index is -1
+    // when nothing is highlighted and would never be reached again.
+    let newIndex = currentIndex;
+    let found = false;
+
+    for (let step = 0; step < totalResults; step++) {
       newIndex += direction;
 
-      // Wrap around again if needed
+      // Wrap around
       if (newIndex < 0) {
         newIndex = totalResults - 1;
       } else if (newIndex >= totalResults) {
         newIndex = 0;
       }
 
-      // Prevent infinite loop if all items are disabled
-      if (newIndex === currentIndex) {
-        return;
+      if (!renderedItems[newIndex]?.disabled) {
+        found = true;
+        break;
       }
+    }
+
+    // Every item is disabled - nothing to highlight
+    if (!found) {
+      return;
     }
 
     results.highlight(newIndex);
@@ -323,8 +325,10 @@ class KeyboardManager {
   _selectHighlighted() {
     if (!this.resultsAdapter) return false;
 
+    // A disabled item can be highlighted (e.g. it is the current
+    // selection), but it can never be selected.
     const highlighted = this.resultsAdapter.results.getHighlighted();
-    if (highlighted) {
+    if (highlighted && !highlighted.disabled) {
       this.resultsAdapter.selectItem(highlighted);
       return true;
     }

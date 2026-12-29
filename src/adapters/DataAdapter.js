@@ -92,10 +92,16 @@ class DataAdapter extends BaseAdapter {
     const id =
       value !== "" && value != null ? value : value === "" ? "" : option.text;
 
+    // option.disabled only reflects the option's own attribute; an option
+    // inside <optgroup disabled> is disabled as well.
+    const group = option.parentElement;
+    const inDisabledGroup =
+      !!group && group.tagName === "OPTGROUP" && group.disabled;
+
     return {
       id: id,
       text: option.text,
-      disabled: option.disabled,
+      disabled: option.disabled || inDisabledGroup,
       selected: option.selected,
       element: option,
       _isEmptyValue: value === "", // Mark for placeholder detection
