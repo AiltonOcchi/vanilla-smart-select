@@ -4,6 +4,7 @@
 
 Modern, complete, lightweight, and powerful dropdown enhancement library written in pure vanilla JavaScript - **no jQuery required**.
 
+[![CI](https://github.com/AiltonOcchi/vanilla-smart-select/actions/workflows/ci.yml/badge.svg)](https://github.com/AiltonOcchi/vanilla-smart-select/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/vanilla-smart-select.svg)](https://www.npmjs.com/package/vanilla-smart-select)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Bundle Size](https://img.shields.io/bundlephobia/minzip/vanilla-smart-select)](https://bundlephobia.com/package/vanilla-smart-select)
@@ -44,7 +45,7 @@ All with **just 3 lines of JavaScript**!
 ## ✨ Features
 
 - 🚀 **Zero Dependencies** - Pure vanilla JavaScript, no jQuery required
-- 📦 **Lightweight** - ~50KB minified, ~15KB gzipped
+- 📦 **Lightweight** - ~76KB minified, ~20KB gzipped (browser build, styles included)
 - ♿ **Accessible** - WCAG 2.1 Level AA compliant with full ARIA support
 - 🔍 **Smart Search** - Real-time search with diacritics support
 - 🌍 **Internationalization** - Multi-language support (EN, PT-BR, ES) with auto-detection
@@ -67,7 +68,7 @@ All with **just 3 lines of JavaScript**!
 
 **Solution:** Vanilla Smart Select provides powerful dropdown functionality with:
 - ✅ **Zero Dependencies** - Pure vanilla JavaScript, no jQuery or other libraries needed
-- ✅ **Lightweight** - Small bundle size (~15KB gzipped) vs bloated alternatives
+- ✅ **Lightweight** - Small bundle size (~20KB gzipped) vs bloated alternatives
 - ✅ **Modern Architecture** - Built with ES6+ and modern web standards
 - ✅ **Better Performance** - Optimized rendering and smart caching
 - ✅ **Rich Features** - i18n, AJAX, tagging, custom templates, and more
@@ -91,16 +92,29 @@ yarn add vanilla-smart-select
 ### CDN
 ```html
 <!-- CSS -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vanilla-smart-select@1.0.6/dist/vanilla-smart-select.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vanilla-smart-select@1.1.0/dist/vanilla-smart-select.min.css">
 
 <!-- JavaScript -->
-<script src="https://cdn.jsdelivr.net/npm/vanilla-smart-select@1.0.6/dist/vanilla-smart-select.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/vanilla-smart-select@1.1.0/dist/vanilla-smart-select.min.js"></script>
 ```
 
 ### ES Modules
 ```javascript
 import VanillaSmartSelect from 'vanilla-smart-select';
-import 'vanilla-smart-select/dist/vanilla-smart-select.min.css';
+import 'vanilla-smart-select/style.css';
+```
+
+### TypeScript
+Type definitions are included; no `@types` package is needed.
+```typescript
+import VanillaSmartSelect, { type VanillaSmartSelectOptions } from 'vanilla-smart-select';
+
+const options: VanillaSmartSelectOptions = { placeholder: 'Pick one', allowClear: true };
+const select = new VanillaSmartSelect('#my-select', options);
+
+document.querySelector('#my-select')!.addEventListener('vs:change', (event) => {
+  console.log(event.detail.value); // string | string[] | null
+});
 ```
 
 ---
@@ -282,19 +296,26 @@ const select = new VanillaSmartSelect('#grouped-select', {
 Built-in support for multiple languages with auto-detection:
 
 ```javascript
-import { getLanguage } from 'vanilla-smart-select/i18n';
+import { getLanguage } from 'vanilla-smart-select';
 
 // Auto-detect browser language (EN, PT-BR, or ES)
 const select = new VanillaSmartSelect('#i18n-select'); // Auto-detects
 
-// Or set manually
+// Or set manually, with a language code...
+const select = new VanillaSmartSelect('#i18n-select', {
+  language: 'pt-BR'
+});
+
+// ...or with a language object
 const select = new VanillaSmartSelect('#i18n-select', {
   language: getLanguage('pt-BR')
 });
 
 // Change language dynamically
-select.updateLanguage(getLanguage('es'));
+select.updateLanguage('es');
 ```
+
+With the `<script>` build, the helpers are on the global class: `VanillaSmartSelect.getLanguage('pt-BR')`, `VanillaSmartSelect.EVENTS`, etc.
 
 **Supported Languages:**
 - 🇺🇸 English (en)
@@ -551,9 +572,14 @@ select.data([
 // Add single option
 select.addOption({ id: 'new', text: 'New Option' });
 
-// Remove option by ID
+// Remove option by ID (unselects it first if it is selected)
 select.removeOption('option-id');
+
+// Re-read options and selection after changing the <select> directly
+select.refresh();
 ```
+
+The original `<select>` always holds the selected value, including for items from `data`, AJAX and tags, so forms submit it and `required` works. See [Form submission](API.md#form-submission) for how.
 
 #### Dropdown Control
 ```javascript
@@ -606,10 +632,8 @@ const willValidate = select.willValidate();
 
 #### Internationalization
 ```javascript
-import { getLanguage } from 'vanilla-smart-select/i18n';
-
-// Change language dynamically
-select.updateLanguage(getLanguage('pt-BR'));
+// Change language dynamically (a code or a language object)
+select.updateLanguage('pt-BR');
 ```
 
 #### Cleanup
@@ -765,8 +789,7 @@ Complete list of all available options:
   escapeMarkup: (markup) => markup, // Sanitizer applied to string templates before innerHTML. Default is identity (v1.x compat); v2.0 will switch to a real HTML-escape function. Provide your own to opt in now.
 
   // ===== Dropdown Options =====
-  dropdownParent: null,         // Parent element for dropdown
-  dropdownAutoWidth: false,     // Auto width dropdown
+  dropdownParent: null,         // Element or selector the dropdown is rendered into (must be positioned)
 
   // ===== AJAX Options =====
   ajax: null,                   // AJAX configuration object
@@ -817,16 +840,14 @@ Complete list of all available options:
   // ===== Selection Options =====
   maximumSelectionLength: 0,    // Maximum selections (0 = unlimited, multi-select only)
 
-  // ===== Event Callbacks =====
+  // ===== Event Callbacks (this = instance) =====
+  onInit: null,                 // Function called when the instance is ready
   onOpen: null,                 // Function called when opened
   onClose: null,                // Function called when closed
-  onChange: null,               // Function called when value changes
-  onSelect: null,               // Function called when item selected
-  onUnselect: null,             // Function called when item unselected
-  onClear: null,                // Function called when cleared
-
-  // ===== Debug =====
-  debug: false                  // Enable debug mode
+  onChange: null,               // (value) => {} called when value changes
+  onSelect: null,               // (item) => {} called when item selected
+  onUnselect: null,             // (item) => {} called when item unselected
+  onClear: null                 // Function called when cleared
 }
 ```
 
@@ -850,7 +871,7 @@ Complete list of all available options:
 
 ## Performance
 
-- **Bundle Size:** ~50KB minified, ~15KB gzipped
+- **Bundle Size:** ~76KB minified, ~20KB gzipped (browser build, styles included)
 - **Zero Dependencies:** No external libraries required
 - **Optimized Rendering:** Virtual DOM concepts for performance
 - **Smart Caching:** AJAX responses cached automatically
@@ -864,7 +885,6 @@ Ideas being considered for future versions:
 - Virtual scrolling for 10k+ items
 - Drag & drop to reorder selections
 - Advanced theming system
-- TypeScript definitions
 - Plugin/Extension API
 
 Suggestions? [Open a discussion](https://github.com/AiltonOcchi/vanilla-smart-select/discussions)!

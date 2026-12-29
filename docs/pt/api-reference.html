@@ -16,7 +16,7 @@
           <div class="sidebar-logo-icon">VS</div>
           <div class="sidebar-logo-text">
             <div class="sidebar-logo-title">Vanilla Smart Select</div>
-            <div class="sidebar-logo-subtitle">v1.0.6</div>
+            <div class="sidebar-logo-subtitle">v1.1.0</div>
           </div>
         </a>
       </div>
@@ -124,7 +124,8 @@ select.val('2');
 // Definir valores (multiple)
 select.val(['1', '3', '5']);
 
-// Retorna null se nada estiver selecionado
+// Retorna null se nada estiver selecionado (uma option com value="" conta como nada)
+// Em select múltiplo retorna um array ([] quando vazio)
 </code></pre>
 
           <h3><code>getSelected()</code></h3>
@@ -178,6 +179,12 @@ select.data([
           <h3><code>removeOption(id)</code></h3>
           <p>Remove uma opção pelo ID.</p>
           <pre><code class="language-javascript">select.removeOption('99');</code></pre>
+
+          <h3><code>refresh()</code></h3>
+          <p>Relê as options e a seleção a partir do <code>&lt;select&gt;</code>. Chame depois de alterar o elemento diretamente (adicionar ou remover <code>&lt;option&gt;</code>, definir <code>value</code>). Um <code>form.reset()</code> e um evento <code>change</code> nativo são acompanhados automaticamente.</p>
+          <pre><code class="language-javascript">const el = document.querySelector('#select');
+el.add(new Option('Novo', 'novo'));
+select.refresh();</code></pre>
         </section>
 
         <section>
@@ -188,8 +195,9 @@ select.data([
           <pre><code class="language-javascript">select.open();</code></pre>
 
           <h3><code>close()</code></h3>
-          <p>Fecha o dropdown.</p>
-          <pre><code class="language-javascript">select.close();</code></pre>
+          <p>Fecha o dropdown. O foco volta para o select; passe <code>{ focus: false }</code> para deixá-lo onde está.</p>
+          <pre><code class="language-javascript">select.close();
+select.close({ focus: false });</code></pre>
 
           <h3><code>toggle()</code></h3>
           <p>Alterna entre aberto e fechado.</p>
@@ -250,8 +258,10 @@ select.data([
           <h2>Internacionalização</h2>
 
           <h3><code>updateLanguage(language)</code></h3>
-          <p>Atualiza as mensagens de idioma dinamicamente.</p>
-          <pre><code class="language-javascript">select.updateLanguage({
+          <p>Atualiza as mensagens de idioma dinamicamente. Aceita um código de idioma (<code>'en'</code>, <code>'pt-BR'</code>, <code>'es'</code>) ou um objeto com as mensagens a substituir.</p>
+          <pre><code class="language-javascript">select.updateLanguage('es');
+
+select.updateLanguage({
   noResults: 'Nenhum resultado encontrado',
   searching: 'Buscando...',
   searchPlaceholder: 'Digite para buscar...'
@@ -286,6 +296,20 @@ select.off('vs:select', myHandler); // Remove o listener</code></pre>
         </section>
 
         <section>
+          <h2>TypeScript</h2>
+          <p>As definições de tipos já vêm no pacote; não é preciso instalar <code>@types</code>.</p>
+          <pre><code class="language-javascript">import VanillaSmartSelect, { type VanillaSmartSelectOptions } from 'vanilla-smart-select';
+
+const options: VanillaSmartSelectOptions = { placeholder: 'Escolha', allowClear: true };
+const select = new VanillaSmartSelect('#select', options);</code></pre>
+        </section>
+
+        <section>
+          <h2>Envio de formulário</h2>
+          <p>O <code>&lt;select&gt;</code> original continua na página e é ele que o formulário envia. Para itens que não têm <code>&lt;option&gt;</code> no HTML (opção <code>data</code>, resultados de AJAX, tags), a biblioteca acrescenta um <code>&lt;option data-vs-generated&gt;</code> quando o item é selecionado; assim o valor é enviado e o <code>required</code> funciona.</p>
+        </section>
+
+        <section>
           <h2>Propriedades</h2>
           <table class="api-table">
             <thead>
@@ -306,6 +330,11 @@ select.off('vs:select', myHandler); // Remove o listener</code></pre>
                 <td><code>container</code></td>
                 <td>HTMLElement</td>
                 <td>Elemento container principal do plugin</td>
+              </tr>
+              <tr>
+                <td><code>isDisabled</code></td>
+                <td>Boolean</td>
+                <td>Se o componente está desabilitado</td>
               </tr>
             </tbody>
           </table>

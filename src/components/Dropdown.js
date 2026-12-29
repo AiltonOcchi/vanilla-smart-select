@@ -31,8 +31,12 @@ class Dropdown {
   render() {
     const theme = this.options.get("theme") || "default";
 
+    const customClass = this.options.get("dropdownCssClass");
+
     this.container = createElement("div", {
-      className: `vs-dropdown vs-container--${theme}`,
+      className:
+        `vs-dropdown vs-container--${theme}` +
+        (customClass ? ` ${customClass}` : ""),
       role: "listbox",
     });
 
@@ -52,11 +56,22 @@ class Dropdown {
 
     if (this.positionContext === "modal" && this.modalParent) {
       // Position relative to modal
-      const modalRect = this.modalParent.getBoundingClientRect();
+      const parent = this.modalParent;
+      const modalRect = parent.getBoundingClientRect();
+
+      // An absolutely positioned child is placed from the padding box of
+      // the parent and scrolls with its content, so the border and the
+      // scroll offset are part of the coordinates
+      const borderTop = parent.clientTop || 0;
+      const borderLeft = parent.clientLeft || 0;
+      const scrollTop = parent.scrollTop || 0;
+      const scrollLeft = parent.scrollLeft || 0;
 
       // Calculate position relative to modal
-      const relativeTop = anchorRect.bottom - modalRect.top;
-      const relativeLeft = anchorRect.left - modalRect.left;
+      const relativeTop =
+        anchorRect.bottom - modalRect.top - borderTop + scrollTop;
+      const relativeLeft =
+        anchorRect.left - modalRect.left - borderLeft + scrollLeft;
 
       // Check available space within modal
       const spaceBelow = modalRect.bottom - anchorRect.bottom;
@@ -72,7 +87,11 @@ class Dropdown {
       this.container.style.position = "absolute";
 
       if (position === "above") {
-        this.container.style.bottom = `${modalRect.bottom - anchorRect.top}px`;
+        // Bottom edge of the padding box, in viewport coordinates
+        const paddingBoxBottom = parent.clientHeight
+          ? modalRect.top + borderTop + parent.clientHeight
+          : modalRect.bottom;
+        this.container.style.bottom = `${paddingBoxBottom - scrollTop - anchorRect.top}px`;
         this.container.style.top = "auto";
       } else {
         this.container.style.top = `${relativeTop}px`;

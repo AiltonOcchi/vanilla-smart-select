@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>vanilla-smart-select browser tests</title>
+  <link rel="stylesheet" href="../dist/vanilla-smart-select.css">
+  <style>
+    body { font-family: sans-serif; margin: 20px; }
+    .field { width: 300px; margin: 12px 0; }
+    .spacer { height: 500px; }
+    #modal {
+      position: fixed; top: 40px; right: 40px; width: 420px; height: 360px;
+      overflow-y: auto; border: 5px solid #333; background: #fff; z-index: 10;
+      display: none;
+    }
+    #tall { height: 1500px; }
+  </style>
+</head>
+<body>
+  <form id="form">
+    <!-- Above the selects, so an open dropdown never covers it -->
+    <input id="next" name="next" placeholder="another field">
+    <div class="field">
+      <select id="basic" name="basic">
+        <option value="">Pick one</option>
+        <option value="apple">Apple</option>
+        <option value="banana">Banana</option>
+        <option value="cherry">Cherry</option>
+      </select>
+    </div>
+    <div class="field">
+      <select id="plain" name="plain">
+        <option value="x">X</option>
+        <option value="y">Y</option>
+      </select>
+    </div>
+    <div class="field"><select id="dynamic" name="dynamic"></select></div>
+    <div class="field">
+      <select id="required" name="required" required>
+        <option value="">Pick one</option>
+        <option value="a">A</option>
+      </select>
+    </div>
+    <button id="submit" type="submit">Send</button>
+  </form>
+
+  <div id="modal">
+    <div class="spacer"></div>
+    <div class="field">
+      <select id="in-modal">
+        <option value="a">Alpha</option>
+        <option value="b">Beta</option>
+        <option value="c">Gamma</option>
+      </select>
+    </div>
+    <div class="spacer"></div>
+  </div>
+
+  <dialog id="dialog" style="width: 380px; height: 280px;">
+    <div class="field">
+      <select id="in-dialog">
+        <option value="a">Alpha</option>
+        <option value="b">Beta</option>
+      </select>
+    </div>
+  </dialog>
+
+  <div id="tall"></div>
+
+  <script src="../dist/vanilla-smart-select.js"></script>
+  <script>
+    window.selects = {
+      basic: new VanillaSmartSelect('#basic', { language: 'en' }),
+      plain: new VanillaSmartSelect('#plain', { searchable: false, language: 'en' }),
+      dynamic: new VanillaSmartSelect('#dynamic', {
+        language: 'en',
+        placeholder: 'City',
+        data: [{ id: 1, text: 'Lisbon' }, { id: 2, text: 'Porto' }]
+      }),
+      required: new VanillaSmartSelect('#required', { language: 'en' }),
+      inModal: new VanillaSmartSelect('#in-modal', { searchable: false, language: 'en' }),
+      inDialog: new VanillaSmartSelect('#in-dialog', { searchable: false, language: 'en' })
+    };
+    document.getElementById('form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      window.submitted = Object.fromEntries(new FormData(event.target));
+    });
+  </script>
+</body>
+</html>

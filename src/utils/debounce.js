@@ -10,16 +10,21 @@
  * @param {Function} func - Function to debounce
  * @param {number} wait - Milliseconds to wait
  * @param {boolean} immediate - If true, trigger function on leading edge instead of trailing
- * @returns {Function} Debounced function with cancel method
+ * @returns {Function} Debounced function with cancel and flush methods
  */
 export function debounce(func, wait = 250, immediate = false) {
   let timeout;
+  let pendingCall = null;
 
   const debounced = function (...args) {
     const context = this;
 
+    // Remember the trailing call so flush() can run it early
+    pendingCall = immediate ? null : { context, args };
+
     const later = () => {
       timeout = null;
+      pendingCall = null;
       if (!immediate) {
         func.apply(context, args);
       }
@@ -39,6 +44,22 @@ export function debounce(func, wait = 250, immediate = false) {
   debounced.cancel = () => {
     clearTimeout(timeout);
     timeout = null;
+    pendingCall = null;
+  };
+
+  // Run the pending trailing call now instead of waiting for the timer.
+  // Returns true when there was a call to run.
+  debounced.flush = () => {
+    if (!pendingCall) {
+      return false;
+    }
+
+    const { context, args } = pendingCall;
+    clearTimeout(timeout);
+    timeout = null;
+    pendingCall = null;
+    func.apply(context, args);
+    return true;
   };
 
   return debounced;

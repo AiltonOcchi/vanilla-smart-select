@@ -6,7 +6,9 @@
 import EventEmitter from "./EventEmitter.js";
 import Options from "./Options.js";
 import { EVENTS } from "../constants/events.js";
+import { ARIA } from "../constants/aria.js";
 import { querySelector } from "../utils/dom.js";
+import { getLanguage } from "../i18n/index.js";
 import DataAdapter from "../adapters/DataAdapter.js";
 import AjaxAdapter from "../adapters/AjaxAdapter.js";
 import SelectionAdapter from "../adapters/SelectionAdapter.js";
@@ -25,6 +27,23 @@ class VanillaSmartSelect extends EventEmitter {
       throw new Error("Invalid element provided to VanillaSmartSelect");
     }
 
+    // Validate everything that can be rejected before touching the
+    // element, so a failed init leaves it (and any instance already
+    // running on it) exactly as it was.
+    if (this.element.tagName !== "SELECT") {
+      throw new Error(
+        "VanillaSmartSelect must be initialized on a <select> element",
+      );
+    }
+    if (!this.element.parentNode) {
+      throw new Error(
+        "VanillaSmartSelect requires the <select> to have a parent element",
+      );
+    }
+
+    // Initialize options (throws on invalid options)
+    this.options = new Options(options);
+
     // Hide original select to prevent FOUC (Flash of Unstyled Content)
     this.element.setAttribute("data-vs-initializing", "true");
 
@@ -33,9 +52,6 @@ class VanillaSmartSelect extends EventEmitter {
       this.element._vanillaSmartSelect.destroy();
     }
     this.element._vanillaSmartSelect = this;
-
-    // Initialize options
-    this.options = new Options(options);
 
     // State
     this.isDisabled = false;
@@ -81,32 +97,49 @@ class VanillaSmartSelect extends EventEmitter {
    * @private
    */
   _init() {
-    // Verify element is a select element
-    if (this.element.tagName !== "SELECT") {
-      throw new Error(
-        "VanillaSmartSelect must be initialized on a <select> element",
-      );
-    }
-
     // Check if already initialized
     if (this._isInitialized) {
       return;
     }
 
-    // Apply disabled state from element
-    if (this.element.disabled) {
+    // The language may be given as a locale code ('pt-BR')
+    const language = this.options.get("language");
+    if (typeof language === "string") {
+      this.options.set("language", getLanguage(language));
+    }
+
+    // Apply disabled state from the element or from the option
+    if (this.element.disabled || this.options.get("disabled")) {
       this.options.set("disabled", true);
+      this.element.disabled = true;
       this.isDisabled = true;
     }
 
     // Apply multiple state from element
     if (this.element.multiple) {
       this.options.set("multiple", true);
+    } else if (this.options.get("multiple")) {
+      // A single <select> can only hold one value, so the rest of a
+      // multiple selection would never be submitted.
+      this.element.multiple = true;
+      this._madeElementMultiple = true;
+    }
+
+    // A single select with <option value="">Choose...</option> and no
+    // placeholder option: that text is its placeholder.
+    if (!this.options.get("multiple") && !this.options.get("placeholder")) {
+      const emptyOption = Array.from(this.element.options).find(
+        (option) => option.value === "",
+      );
+      if (emptyOption && emptyOption.text) {
+        this.options.set("placeholder", emptyOption.text);
+      }
     }
 
     this._createContainers();
     this._initializeAdapters();
     this._initializeManagers();
+    this._applyDisabledState();
     this._bindEvents();
     this._loadInitialData();
 
@@ -224,23 +257,37 @@ class VanillaSmartSelect extends EventEmitter {
   }
 
   /**
+   * Reflect this.isDisabled on the rendered component: container class,
+   * aria-disabled and focusability of the selection element.
+   * @private
+   */
+  _applyDisabledState() {
+    if (this.container) {
+      this.container.classList.toggle(
+        "vs-container--disabled",
+        this.isDisabled,
+      );
+    }
+
+    const selectionElement = this.selectionAdapter
+      ? this.selectionAdapter.selection.getContainer()
+      : null;
+    if (!selectionElement) return;
+
+    if (this.isDisabled) {
+      selectionElement.setAttribute(ARIA.DISABLED, ARIA.TRUE);
+      selectionElement.setAttribute("tabindex", "-1");
+    } else {
+      selectionElement.removeAttribute(ARIA.DISABLED);
+      selectionElement.setAttribute("tabindex", "0");
+    }
+  }
+
+  /**
    * Bind event listeners
    * @private
    */
   _bindEvents() {
-    // Accessibility events
-    this.on(EVENTS.OPENING, () => {
-      if (this.accessibilityManager) {
-        this.accessibilityManager.onOpen();
-      }
-    });
-
-    this.on(EVENTS.CLOSING, () => {
-      if (this.accessibilityManager) {
-        this.accessibilityManager.onClose();
-      }
-    });
-
     this.on(EVENTS.SELECT, (data) => {
       if (this.accessibilityManager && data.data) {
         this.accessibilityManager.announceSelection(data.data);
@@ -266,6 +313,88 @@ class VanillaSmartSelect extends EventEmitter {
     this.on(EVENTS.CHANGE, () => {
       this._updateValidationState();
     });
+
+    // Callback options, the shorthand for listening to the events
+    const callbacks = [
+      [EVENTS.SELECT, "onSelect", (payload) => payload.data],
+      [EVENTS.UNSELECT, "onUnselect", (payload) => payload.data],
+      [EVENTS.CHANGE, "onChange", (payload) => payload.value],
+    ];
+    callbacks.forEach(([eventName, optionName, argument]) => {
+      this.on(eventName, (payload) => {
+        const callback = this.options.get(optionName);
+        if (typeof callback === "function") {
+          callback.call(this, argument(payload));
+        }
+      });
+    });
+
+    // Search events are also DOM events on the select, like the others
+    [EVENTS.QUERY, EVENTS.RESULTS].forEach((eventName) => {
+      this.on(eventName, (payload) => {
+        this.trigger(this.element, eventName, payload);
+      });
+    });
+
+    // Follow a value set on the select by outside code that then fires a
+    // native change. The change the component fires itself is skipped.
+    this._nativeChangeHandler = () => {
+      if (
+        !this.dataAdapter ||
+        this.dataAdapter._dispatchingChange ||
+        this.dataAdapter.matchesElement()
+      ) {
+        return;
+      }
+      this.dataAdapter.refreshSelection();
+      this._renderSelectionState();
+    };
+    this.element.addEventListener("change", this._nativeChangeHandler);
+
+    // Follow form.reset(). The event fires before the form is reset, so
+    // the select is read on the next tick (and only if nobody cancelled).
+    this._form = this.element.form;
+    if (this._form) {
+      this._formResetHandler = (event) => {
+        setTimeout(() => {
+          if (!event.defaultPrevented && this._isInitialized) {
+            this._refresh(true);
+          }
+        }, 0);
+      };
+      this._form.addEventListener("reset", this._formResetHandler);
+    }
+  }
+
+  /**
+   * Re-render what depends on the data and on the selection
+   * @private
+   */
+  _renderSelectionState() {
+    if (this.selectionAdapter) {
+      this.selectionAdapter.update();
+    }
+    if (this.resultsAdapter) {
+      // AJAX results come from the server, not from the select
+      if (!this.ajaxAdapter) {
+        this.resultsAdapter.update(this.resultsAdapter.currentSearchTerm || "");
+      }
+      this.resultsAdapter._syncSelectedState();
+    }
+    this._updateValidationState();
+  }
+
+  /**
+   * @param {boolean} afterReset - The form was reset
+   * @returns {VanillaSmartSelect} this for chaining
+   * @private
+   */
+  _refresh(afterReset) {
+    if (this.dataAdapter) {
+      this.dataAdapter.refresh(afterReset);
+      this._renderSelectionState();
+    }
+    return this;
   }
 
   /**
@@ -365,7 +494,9 @@ class VanillaSmartSelect extends EventEmitter {
 
     // For multiple select, handle array of values
     if (Array.isArray(value)) {
-      this.clear(); // Clear first
+      // Clear first. The selects below report the change, so the clear
+      // does not add a vs:change of its own.
+      this._clear(false);
       value.forEach((id) => this.select(id));
       return this;
     }
@@ -391,6 +522,11 @@ class VanillaSmartSelect extends EventEmitter {
     // Set data
     if (this.dataAdapter) {
       this.dataAdapter.setData(data);
+
+      // Show the new data in the list (remote results are not replaced)
+      if (this.resultsAdapter && !this.ajaxAdapter) {
+        this.resultsAdapter.update(this.resultsAdapter.currentSearchTerm || "");
+      }
     }
     return this;
   }
@@ -412,6 +548,13 @@ class VanillaSmartSelect extends EventEmitter {
     );
     if (!openingAllowed) {
       return;
+    }
+
+    // Open explicitly: the dropdown must not depend on a listener of the
+    // event below, which integrators can remove with off()
+    this.dropdownAdapter.open();
+    if (this.accessibilityManager) {
+      this.accessibilityManager.onOpen();
     }
 
     this.emit(EVENTS.OPENING);
@@ -450,7 +593,13 @@ class VanillaSmartSelect extends EventEmitter {
       return;
     }
 
-    this.emit(EVENTS.CLOSING, { focus: options.focus !== false });
+    const closeOptions = { focus: options.focus !== false };
+    this.dropdownAdapter.close(closeOptions);
+    if (this.accessibilityManager) {
+      this.accessibilityManager.onClose();
+    }
+
+    this.emit(EVENTS.CLOSING, closeOptions);
 
     // Emit closed event
     this.emit(EVENTS.CLOSE);
@@ -486,9 +635,7 @@ class VanillaSmartSelect extends EventEmitter {
     this.element.disabled = false;
     this.options.set("disabled", false);
 
-    if (this.container) {
-      this.container.classList.remove("vs-container--disabled");
-    }
+    this._applyDisabledState();
   }
 
   /**
@@ -503,9 +650,7 @@ class VanillaSmartSelect extends EventEmitter {
     this.element.disabled = true;
     this.options.set("disabled", true);
 
-    if (this.container) {
-      this.container.classList.add("vs-container--disabled");
-    }
+    this._applyDisabledState();
 
     // Close if open
     if (this.isOpen()) {
@@ -526,9 +671,22 @@ class VanillaSmartSelect extends EventEmitter {
    * @returns {VanillaSmartSelect} this for chaining
    */
   clear() {
+    return this._clear(true);
+  }
+
+  /**
+   * Clear the selection
+   * @param {boolean} reportChange - Fire vs:change when something was
+   *   selected
+   * @returns {VanillaSmartSelect} this for chaining
+   * @private
+   */
+  _clear(reportChange) {
     if (!this.dataAdapter) {
       return this;
     }
+
+    const hadSelection = this.dataAdapter.current().length > 0;
 
     // Emit clearing event (preventable)
     const clearingAllowed = this.trigger(
@@ -551,6 +709,12 @@ class VanillaSmartSelect extends EventEmitter {
     this.emit(EVENTS.CLEAR);
     this.trigger(this.element, EVENTS.CLEAR);
 
+    if (reportChange && hadSelection) {
+      const value = this.dataAdapter.getValue();
+      this.emit(EVENTS.CHANGE, { value });
+      this.trigger(this.element, EVENTS.CHANGE, { value });
+    }
+
     // Call onClear callback
     const onClear = this.options.get("onClear");
     if (typeof onClear === "function") {
@@ -558,6 +722,16 @@ class VanillaSmartSelect extends EventEmitter {
     }
 
     return this;
+  }
+
+  /**
+   * Re-read the options and the selection from the original <select>.
+   * Call it after changing the select directly (options added or removed,
+   * value set without a change event). Fires no event.
+   * @returns {VanillaSmartSelect} this for chaining
+   */
+  refresh() {
+    return this._refresh(false);
   }
 
   /**
@@ -649,18 +823,15 @@ class VanillaSmartSelect extends EventEmitter {
       return this;
     }
 
-    // Get current data
-    const currentData = this.dataAdapter.query({ term: "" });
-
-    // Add new option
-    currentData.push(option);
-
-    // Update data
-    this.dataAdapter.setData(currentData);
+    const item = this.dataAdapter.addItem(option);
 
     // Update results if dropdown is open
     if (this.resultsAdapter) {
       this.resultsAdapter.update();
+    }
+
+    if (item.selected && !item.disabled) {
+      this.dataAdapter.select(item);
     }
 
     return this;
@@ -676,14 +847,16 @@ class VanillaSmartSelect extends EventEmitter {
       return this;
     }
 
-    // Get current data
-    let currentData = this.dataAdapter.query({ term: "" });
+    // A removed item cannot stay selected
+    const selected = this.dataAdapter
+      .current()
+      .find((item) => String(item.id) === String(id));
+    if (selected) {
+      // The item is going away, so this is not open to cancellation
+      this.dataAdapter.unselect(selected, true);
+    }
 
-    // Remove item recursively (supports groups)
-    currentData = this._removeItemById(currentData, id);
-
-    // Update data
-    this.dataAdapter.setData(currentData);
+    this.dataAdapter.removeItem(id);
 
     // Update results if dropdown is open
     if (this.resultsAdapter) {
@@ -718,30 +891,6 @@ class VanillaSmartSelect extends EventEmitter {
     }
 
     return null;
-  }
-
-  /**
-   * Helper: Remove item by ID recursively (supports groups)
-   * @param {Array} items - Items array
-   * @param {string|number} id - Item ID to remove
-   * @returns {Array} Filtered items
-   * @private
-   */
-  _removeItemById(items, id) {
-    return items.filter((item) => {
-      // Remove if matches ID. Coerce both sides to string for consistency
-      // with _findItemById and to avoid loose-equality edge cases.
-      if (String(item.id) === String(id)) {
-        return false;
-      }
-
-      // Filter children (groups)
-      if (item.children && Array.isArray(item.children)) {
-        item.children = this._removeItemById(item.children, id);
-      }
-
-      return true;
-    });
   }
 
   /**
@@ -788,16 +937,19 @@ class VanillaSmartSelect extends EventEmitter {
 
   /**
    * Update the language dynamically
-   * @param {Object} language - Language object (use getLanguage('pt-BR') to get language object)
+   * @param {Object|string} language - Language object or locale code
    * @returns {VanillaSmartSelect} this for chaining
    * @example
-   * import { getLanguage } from './i18n/index.js';
-   * select.updateLanguage(getLanguage('pt-BR'));
+   * select.updateLanguage('pt-BR');
    */
   updateLanguage(language) {
+    if (typeof language === "string" && language) {
+      language = getLanguage(language);
+    }
+
     if (!language || typeof language !== "object") {
       console.warn(
-        'updateLanguage expects a language object. Use getLanguage("code") to get one.',
+        "updateLanguage expects a language object or a locale code such as 'pt-BR'.",
       );
       return this;
     }
@@ -874,6 +1026,21 @@ class VanillaSmartSelect extends EventEmitter {
     if (this._invalidHandler) {
       this.element.removeEventListener("invalid", this._invalidHandler);
       this._invalidHandler = null;
+    }
+
+    if (this._nativeChangeHandler) {
+      this.element.removeEventListener("change", this._nativeChangeHandler);
+      this._nativeChangeHandler = null;
+    }
+    if (this._form && this._formResetHandler) {
+      this._form.removeEventListener("reset", this._formResetHandler);
+    }
+    this._form = null;
+    this._formResetHandler = null;
+
+    if (this._madeElementMultiple) {
+      this.element.multiple = false;
+      this._madeElementMultiple = false;
     }
 
     // Show original select

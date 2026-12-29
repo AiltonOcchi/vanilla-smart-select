@@ -41,11 +41,14 @@ class BaseAdapter {
    * @param {HTMLElement} element - Element to trigger event on
    * @param {string} eventName - Event name
    * @param {*} detail - Event detail
+   * @param {Object} [options] - Additional event options (e.g. cancelable)
+   * @returns {boolean} False if the event was cancelled
    */
-  trigger(element, eventName, detail) {
+  trigger(element, eventName, detail, options) {
     if (this.instance && this.instance.trigger) {
-      this.instance.trigger(element, eventName, detail);
+      return this.instance.trigger(element, eventName, detail, options);
     }
+    return true;
   }
 }
 

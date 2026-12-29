@@ -34,10 +34,18 @@ class EventEmitter {
    * @returns {EventEmitter} Returns this for chaining
    */
   once(eventName, handler) {
+    if (typeof handler !== "function") {
+      throw new TypeError("Event handler must be a function");
+    }
+
+    // Unregister before calling, so the handler runs once even if it throws
     const onceWrapper = (...args) => {
-      handler(...args);
       this.off(eventName, onceWrapper);
+      handler(...args);
     };
+
+    // Lets off(eventName, handler) find the wrapper by the original handler
+    onceWrapper.listener = handler;
 
     return this.on(eventName, onceWrapper);
   }
@@ -60,7 +68,9 @@ class EventEmitter {
     }
 
     const handlers = this._events.get(eventName);
-    const index = handlers.indexOf(handler);
+    const index = handlers.findIndex(
+      (registered) => registered === handler || registered.listener === handler,
+    );
 
     if (index !== -1) {
       handlers.splice(index, 1);

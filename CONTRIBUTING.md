@@ -220,7 +220,7 @@ vanilla-smart-select/
 │   │   ├── debounce.js
 │   │   └── uid.js
 │   └── styles/
-│       └── core.css               # Main styles
+│       └── vanilla-smart-select.css  # The stylesheet (build entry)
 ├── dist/                          # Built files (generated)
 ├── docs/                          # Documentation
 └── tests/                         # Test files
@@ -362,8 +362,13 @@ npm test
 # Run tests in watch mode
 npm run test:watch
 
-# Run tests with coverage
-npm run test:coverage
+# Check the type definitions (types/index.d.ts)
+npm run test:types
+
+# Browser tests (Chromium, Firefox, WebKit) against dist/
+# First time only: npx playwright install
+npm run build
+npm run test:browser
 ```
 
 ### Writing Tests

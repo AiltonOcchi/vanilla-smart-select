@@ -5,6 +5,7 @@
 
 import { createElement, emptyElement } from "../utils/dom.js";
 import { applyTemplate } from "../utils/template.js";
+import { ARIA } from "../constants/aria.js";
 
 class ResultsList {
   constructor(options) {
@@ -12,6 +13,7 @@ class ResultsList {
     this.container = null;
     this.highlightedIndex = -1;
     this.results = [];
+    this._selectedIds = new Set(); // Ids (as strings) of the selected items
 
     // Cache template function for performance (avoids repeated options.get calls)
     this._cachedTemplateResult = options.get("templateResult");
@@ -109,7 +111,9 @@ class ResultsList {
       role: "option",
       "data-index": index,
       "data-id": item.id,
-      "aria-selected": item.selected ? "true" : "false",
+      [ARIA.SELECTED]: this._selectedIds.has(String(item.id))
+        ? ARIA.TRUE
+        : ARIA.FALSE,
     });
 
     if (item.disabled) {
@@ -150,6 +154,24 @@ class ResultsList {
     );
 
     this.container.appendChild(noResults);
+  }
+
+  /**
+   * Tell the list which items are selected. Rows already rendered are
+   * updated in place; rows rendered later pick the state up on render.
+   * @param {Array<string|number>} ids - Ids of the selected items
+   */
+  setSelectedIds(ids) {
+    this._selectedIds = new Set(ids.map((id) => String(id)));
+
+    if (!this.container) return;
+
+    this.container.querySelectorAll(".vs-result").forEach((element) => {
+      element.setAttribute(
+        ARIA.SELECTED,
+        this._selectedIds.has(element.dataset.id) ? ARIA.TRUE : ARIA.FALSE,
+      );
+    });
   }
 
   /**

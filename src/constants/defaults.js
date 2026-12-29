@@ -76,6 +76,7 @@ export const DEFAULTS = {
   maximumSelectionLength: 0, // 0 = unlimited
 
   // Event callbacks
+  onInit: null,
   onOpen: null,
   onClose: null,
   onChange: null,

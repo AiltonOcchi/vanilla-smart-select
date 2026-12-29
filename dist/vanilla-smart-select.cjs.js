@@ -1,5 +1,5 @@
 /*!
- * VanillaSmartSelect v1.0.6
+ * VanillaSmartSelect v1.1.0
  * (c) 2026 Ailton Occhi <ailton.occhi@hotmail.com>
  * Released under the MIT License.
  */
@@ -43,10 +43,18 @@ class EventEmitter {
    * @returns {EventEmitter} Returns this for chaining
    */
   once(eventName, handler) {
+    if (typeof handler !== "function") {
+      throw new TypeError("Event handler must be a function");
+    }
+
+    // Unregister before calling, so the handler runs once even if it throws
     const onceWrapper = (...args) => {
-      handler(...args);
       this.off(eventName, onceWrapper);
+      handler(...args);
     };
+
+    // Lets off(eventName, handler) find the wrapper by the original handler
+    onceWrapper.listener = handler;
 
     return this.on(eventName, onceWrapper);
   }
@@ -69,7 +77,9 @@ class EventEmitter {
     }
 
     const handlers = this._events.get(eventName);
-    const index = handlers.indexOf(handler);
+    const index = handlers.findIndex(
+      (registered) => registered === handler || registered.listener === handler,
+    );
 
     if (index !== -1) {
       handlers.splice(index, 1);
@@ -350,6 +360,12 @@ function getLanguage(locale) {
  * @returns {string} Language code
  */
 function detectBrowserLanguage() {
+  // No navigator outside the browser (e.g. the package being imported
+  // during server-side rendering)
+  if (typeof navigator === "undefined" || !navigator) {
+    return "en";
+  }
+
   // Try navigator.language first (most specific)
   if (navigator.language && LANGUAGES[navigator.language]) {
     return navigator.language;
@@ -407,7 +423,7 @@ var index = {
   isLanguageAvailable,
 };
 
-var index$1 = /*#__PURE__*/Object.freeze({
+var i18n = /*#__PURE__*/Object.freeze({
   __proto__: null,
   LANGUAGES: LANGUAGES,
   default: index,
@@ -494,6 +510,7 @@ const DEFAULTS = {
   maximumSelectionLength: 0, // 0 = unlimited
 
   // Event callbacks
+  onInit: null,
   onOpen: null,
   onClose: null,
   onChange: null,
@@ -738,6 +755,55 @@ const EVENTS = {
   // Focus events
   FOCUS: "vs:focus",
   BLUR: "vs:blur",
+};
+
+/**
+ * ARIA (Accessible Rich Internet Applications) constants
+ * Used for proper accessibility implementation
+ */
+
+const ARIA = {
+  // Roles
+  COMBOBOX: "combobox",
+  LISTBOX: "listbox",
+  OPTION: "option",
+  GROUP: "group",
+  PRESENTATION: "presentation",
+
+  // States and Properties
+  EXPANDED: "aria-expanded",
+  SELECTED: "aria-selected",
+  DISABLED: "aria-disabled",
+  ACTIVEDESCENDANT: "aria-activedescendant",
+  HIDDEN: "aria-hidden",
+
+  // Labels and Descriptions
+  LABEL: "aria-label",
+  LABELLEDBY: "aria-labelledby",
+  DESCRIBEDBY: "aria-describedby",
+
+  // Relationships
+  CONTROLS: "aria-controls",
+  OWNS: "aria-owns",
+
+  // Widget Attributes
+  HASPOPUP: "aria-haspopup",
+  AUTOCOMPLETE: "aria-autocomplete",
+  MULTISELECTABLE: "aria-multiselectable",
+
+  // Live Region Attributes
+  LIVE: "aria-live",
+  ATOMIC: "aria-atomic",
+  RELEVANT: "aria-relevant",
+  BUSY: "aria-busy",
+
+  // Values
+  TRUE: "true",
+  FALSE: "false",
+  POLITE: "polite",
+  ASSERTIVE: "assertive",
+  LIST: "list",
+  BOTH: "both",
 };
 
 /**
@@ -1070,11 +1136,14 @@ class BaseAdapter {
    * @param {HTMLElement} element - Element to trigger event on
    * @param {string} eventName - Event name
    * @param {*} detail - Event detail
+   * @param {Object} [options] - Additional event options (e.g. cancelable)
+   * @returns {boolean} False if the event was cancelled
    */
-  trigger(element, eventName, detail) {
+  trigger(element, eventName, detail, options) {
     if (this.instance && this.instance.trigger) {
-      this.instance.trigger(element, eventName, detail);
+      return this.instance.trigger(element, eventName, detail, options);
     }
+    return true;
   }
 }
 
@@ -1083,6 +1152,14 @@ class BaseAdapter {
  * Handles data normalization, querying, and selection tracking
  */
 
+
+// Marks <option> elements the component added to the original select, so
+// they can be told apart from the integrator's own options.
+const GENERATED_ATTR = "data-vs-generated";
+// Holds a selected item that had no <option> (data, AJAX, tags).
+const GENERATED_ITEM = "item";
+// Empty option that lets a single select hold "nothing selected".
+const GENERATED_EMPTY = "empty";
 
 class DataAdapter extends BaseAdapter {
   constructor(instance, options) {
@@ -1108,6 +1185,13 @@ class DataAdapter extends BaseAdapter {
 
     // Load initial selection
     this.loadInitialSelection();
+    this._applySelectedFlags();
+
+    // Only touches the select when a selected item has no <option> yet, so
+    // a select whose options already hold the selection is left as it is.
+    if (this.selection.some((item) => !this._findOption(item.id))) {
+      this._syncElement();
+    }
   }
 
   /**
@@ -1115,39 +1199,38 @@ class DataAdapter extends BaseAdapter {
    */
   loadFromElement() {
     const data = [];
-    const options = this.$element.querySelectorAll("option");
-    const optgroups = this.$element.querySelectorAll("optgroup");
+    let groupIndex = 0;
 
-    // Process optgroups
-    optgroups.forEach((optgroup, index) => {
-      const group = {
-        id: `group-${index}-${optgroup.label}`,
-        text: optgroup.label,
-        children: [],
-      };
+    // Walk the children in document order, so options and optgroups show
+    // up in the list in the order they have in the HTML.
+    Array.from(this.$element.children).forEach((child) => {
+      if (child.tagName === "OPTGROUP") {
+        const group = {
+          id: `group-${groupIndex}-${child.label}`,
+          text: child.label,
+          children: [],
+        };
+        groupIndex++;
 
-      const groupOptions = optgroup.querySelectorAll("option");
-      groupOptions.forEach((option) => {
-        const normalized = this._normalizeOption(option);
-        // Skip empty placeholder options
-        if (!this._isPlaceholder(normalized)) {
-          group.children.push(normalized);
+        child.querySelectorAll("option").forEach((option) => {
+          const normalized = this._normalizeOption(option);
+          // Skip empty placeholder options
+          if (!this._isPlaceholder(normalized)) {
+            group.children.push(normalized);
+          }
+        });
+
+        // Only add group if it has children
+        if (group.children.length > 0) {
+          data.push(group);
         }
-      });
-
-      // Only add group if it has children
-      if (group.children.length > 0) {
-        data.push(group);
-      }
-    });
-
-    // Process standalone options (not in optgroups)
-    options.forEach((option) => {
-      if (
-        !option.parentElement ||
-        option.parentElement.tagName !== "OPTGROUP"
+      } else if (
+        child.tagName === "OPTION" &&
+        !child.hasAttribute(GENERATED_ATTR)
       ) {
-        const normalized = this._normalizeOption(option);
+        // Options the component generated hold a selection; they are not
+        // part of the integrator's list.
+        const normalized = this._normalizeOption(child);
         // Skip empty placeholder options
         if (!this._isPlaceholder(normalized)) {
           data.push(normalized);
@@ -1170,10 +1253,16 @@ class DataAdapter extends BaseAdapter {
     const id =
       value !== "" && value != null ? value : value === "" ? "" : option.text;
 
+    // option.disabled only reflects the option's own attribute; an option
+    // inside <optgroup disabled> is disabled as well.
+    const group = option.parentElement;
+    const inDisabledGroup =
+      !!group && group.tagName === "OPTGROUP" && group.disabled;
+
     return {
       id: id,
       text: option.text,
-      disabled: option.disabled,
+      disabled: option.disabled || inDisabledGroup,
       selected: option.selected,
       element: option,
       _isEmptyValue: value === "", // Mark for placeholder detection
@@ -1202,10 +1291,184 @@ class DataAdapter extends BaseAdapter {
    * Load initial selection from element
    */
   loadInitialSelection() {
+    const previous = this.selection;
     const selectedOptions = this.$element.querySelectorAll("option:checked");
-    this.selection = Array.from(selectedOptions).map((opt) =>
-      this._normalizeOption(opt),
+    this.selection = Array.from(selectedOptions)
+      .map((opt) => this._normalizeOption(opt))
+      // An empty-value option is the native way to say "nothing selected"
+      .filter((item) => !this._isPlaceholder(item))
+      // Prefer the known item (keeps its id type and custom fields): from
+      // the data, or one already selected (AJAX results, tags)
+      .map(
+        (item) =>
+          this._findItem(item.id) ||
+          previous.find((known) => String(known.id) === String(item.id)) ||
+          item,
+      );
+  }
+
+  /**
+   * Whether the selection is what the select currently holds
+   * @returns {boolean} True when they match
+   */
+  matchesElement() {
+    const checked = Array.from(this.$element.querySelectorAll("option:checked"))
+      .map((option) => option.value)
+      .filter((value) => value !== "");
+    const selected = this.selection.map((item) => String(item.id));
+
+    return (
+      checked.length === selected.length &&
+      checked.every((value) => selected.includes(value))
     );
+  }
+
+  /**
+   * Re-read the selection from the select. Fires no event.
+   */
+  refreshSelection() {
+    this.loadInitialSelection();
+    this._syncElement();
+  }
+
+  /**
+   * Re-read options and selection from the select. Fires no event.
+   * @param {boolean} [afterReset] - The form was reset: go back to the
+   *   initial state
+   */
+  refresh(afterReset = false) {
+    if (afterReset) {
+      // Generated options are never part of the initial state. With them
+      // gone the browser settles on what a plain select shows after reset.
+      Array.from(this.$element.options).forEach((option) => {
+        if (option.hasAttribute(GENERATED_ATTR)) {
+          removeElement(option);
+        }
+      });
+    }
+
+    if (!Array.isArray(this.options.get("data"))) {
+      // Items added with addOption() have no <option> to be re-read from
+      const added = this.data.filter((item) =>
+        item.children
+          ? item.children.every((child) => !child.element)
+          : !item.element,
+      );
+      this.loadFromElement();
+      this.data = this.data.concat(added);
+    }
+
+    this.loadInitialSelection();
+    if (afterReset) {
+      this._applySelectedFlags();
+    }
+    this._syncElement();
+  }
+
+  /**
+   * Select the data items flagged with `selected: true` that the select
+   * does not already hold. Silent: this is initial state, not a change.
+   * @private
+   */
+  _applySelectedFlags() {
+    if (!Array.isArray(this.options.get("data"))) {
+      return;
+    }
+
+    const isMultiple = this.options.get("multiple");
+    const flagged = [];
+    const collect = (items) => {
+      items.forEach((item) => {
+        if (item.children) {
+          collect(item.children);
+        } else if (item.selected && !item.disabled) {
+          flagged.push(item);
+        }
+      });
+    };
+    collect(this.data);
+
+    if (flagged.length === 0) {
+      return;
+    }
+
+    if (!isMultiple) {
+      // As in HTML, the last option marked as selected wins
+      this.selection = [flagged[flagged.length - 1]];
+      return;
+    }
+
+    flagged.forEach((item) => {
+      if (!this.isSelected(item.id)) {
+        this.selection.push(item);
+      }
+    });
+  }
+
+  /**
+   * Find a data item by id (searches inside groups)
+   * @param {string|number} id - Item id
+   * @param {Array} [items] - Items to search
+   * @returns {Object|null} The item, or null
+   * @private
+   */
+  _findItem(id, items = this.data) {
+    for (const item of items) {
+      if (item.children) {
+        const found = this._findItem(id, item.children);
+        if (found) {
+          return found;
+        }
+      } else if (String(item.id) === String(id)) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Whether an item is part of the current selection
+   * @param {string|number} id - Item id
+   * @returns {boolean} True when selected
+   */
+  isSelected(id) {
+    return this.selection.some((item) => String(item.id) === String(id));
+  }
+
+  /**
+   * Add an item to the data without replacing the array handed out by
+   * query()
+   * @param {Object} item - Item data
+   * @returns {Object} The normalized item
+   */
+  addItem(item) {
+    const normalized = this._normalizeItem(item);
+    this.data = [...this.data, normalized];
+    this.emit(EVENTS.DATA_LOADED, { data: this.data });
+    return normalized;
+  }
+
+  /**
+   * Remove an item from the data and its <option> from the select
+   * @param {string|number} id - Item id
+   */
+  removeItem(id) {
+    const item = this._findItem(id);
+    const prune = (items) =>
+      items
+        .filter((entry) => entry.children || String(entry.id) !== String(id))
+        .map((entry) =>
+          entry.children
+            ? { ...entry, children: prune(entry.children) }
+            : entry,
+        );
+
+    this.data = prune(this.data);
+    this.emit(EVENTS.DATA_LOADED, { data: this.data });
+
+    if (item && item.element && item.element.parentNode) {
+      removeElement(item.element);
+    }
   }
 
   /**
@@ -1227,7 +1490,10 @@ class DataAdapter extends BaseAdapter {
     const normalized = {
       ...item, // Keep all custom properties (flag, code, emoji, avatar, etc.)
       id: item.id !== undefined ? item.id : item.text,
-      text: item.text || "",
+      // Always a string, so rendering and search can rely on it. The id
+      // fallback above keeps the original value.
+      text:
+        item.text === undefined || item.text === null ? "" : String(item.text),
       disabled: item.disabled || false,
       selected: item.selected || false,
     };
@@ -1275,6 +1541,9 @@ class DataAdapter extends BaseAdapter {
     const isMultiple = this.options.get("multiple");
 
     if (!isMultiple) {
+      if (!this._confirm(EVENTS.SELECTING, data)) {
+        return false;
+      }
       // Single select - clear previous selection
       this.selection = [data];
     } else {
@@ -1308,6 +1577,10 @@ class DataAdapter extends BaseAdapter {
           return false; // Selection failed - limit reached
         }
 
+        if (!this._confirm(EVENTS.SELECTING, data)) {
+          return false;
+        }
+
         this.selection.push(data);
       } else {
         // Item already selected
@@ -1328,10 +1601,36 @@ class DataAdapter extends BaseAdapter {
   }
 
   /**
+   * Announce an action that listeners may cancel with preventDefault()
+   * @param {string} eventName - Event name
+   * @param {Object} data - Item the action applies to
+   * @returns {boolean} False when a listener cancelled it
+   * @private
+   */
+  _confirm(eventName, data) {
+    const allowed = this.trigger(
+      this.$element,
+      eventName,
+      { data },
+      { cancelable: true },
+    );
+    if (allowed) {
+      this.emit(eventName, { data });
+    }
+    return allowed;
+  }
+
+  /**
    * Unselect an item
    * @param {Object} data - Item to unselect
+   * @param {boolean} [force] - Skip the cancelable vs:unselecting event
+   * @returns {boolean} False when a listener cancelled it
    */
-  unselect(data) {
+  unselect(data, force = false) {
+    if (!force && !this._confirm(EVENTS.UNSELECTING, data)) {
+      return false;
+    }
+
     this.selection = this.selection.filter((item) => item.id !== data.id);
 
     // Update element
@@ -1342,6 +1641,8 @@ class DataAdapter extends BaseAdapter {
     this.emit(EVENTS.CHANGE, { value: this.getValue() });
     this.trigger(this.$element, EVENTS.UNSELECT, { data });
     this.trigger(this.$element, EVENTS.CHANGE, { value: this.getValue() });
+
+    return true;
   }
 
   /**
@@ -1374,28 +1675,119 @@ class DataAdapter extends BaseAdapter {
    * @private
    */
   _updateElement() {
-    const options = this.$element.querySelectorAll("option");
-    // Coerce both sides to string: option.value is always a string, but
-    // selection ids may be numbers (e.g. when data is provided as
-    // [{id: 1, ...}]). The previous `option.value || option.text` fallback
-    // was dead code: HTMLOptionElement.value already falls back to the text
-    // per the HTML spec, and explicit value="" options are filtered out as
-    // placeholders by _normalizeOption before reaching the selection.
+    this._syncElement();
+
+    // Trigger native change event. The flag lets the instance tell this
+    // event from one fired by code outside the component.
+    const event = new Event("change", { bubbles: true });
+    this._dispatchingChange = true;
+    try {
+      this.$element.dispatchEvent(event);
+    } finally {
+      this._dispatchingChange = false;
+    }
+  }
+
+  /**
+   * Find the <option> that holds a value
+   * @param {string|number} id - Item id
+   * @returns {HTMLOptionElement|null} The option, or null
+   * @private
+   */
+  _findOption(id) {
+    const value = String(id);
+    return (
+      Array.from(this.$element.options).find(
+        (option) => option.value === value,
+      ) || null
+    );
+  }
+
+  /**
+   * Make the original select hold the current selection, so forms submit
+   * it and HTML5 validation sees it. Fires no event.
+   *
+   * Selected items without an <option> (data, AJAX, tags) get one, flagged
+   * with data-vs-generated and removed again once unselected. The
+   * integrator's own options are never added, removed or reordered.
+   * @private
+   */
+  _syncElement() {
+    const element = this.$element;
+    const isMultiple = this.options.get("multiple");
+    // Coerce to string: option.value is always a string, but selection ids
+    // may be numbers (e.g. when data is provided as [{id: 1, ...}]).
     const selectedIds = this.selection.map((item) => String(item.id));
 
-    options.forEach((option) => {
-      option.selected = selectedIds.includes(option.value);
+    this.selection.forEach((item) => {
+      if (!this._findOption(item.id)) {
+        element.appendChild(
+          createElement(
+            "option",
+            { value: String(item.id), [GENERATED_ATTR]: GENERATED_ITEM },
+            String(item.text),
+          ),
+        );
+      }
     });
 
-    // Trigger native change event
-    const event = new Event("change", { bubbles: true });
-    this.$element.dispatchEvent(event);
+    Array.from(element.options).forEach((option) => {
+      if (
+        option.getAttribute(GENERATED_ATTR) === GENERATED_ITEM &&
+        !selectedIds.includes(option.value)
+      ) {
+        removeElement(option);
+      }
+    });
+
+    // A single select always has one option selected. To hold "nothing
+    // selected" it needs an empty one; without it the browser falls back
+    // to the first option and the form submits a value nobody chose.
+    let emptyOption = null;
+    if (!isMultiple) {
+      emptyOption = this._findOption("");
+      if (selectedIds.length === 0) {
+        if (!emptyOption && element.options.length > 0) {
+          emptyOption = createElement("option", {
+            value: "",
+            [GENERATED_ATTR]: GENERATED_EMPTY,
+          });
+          element.insertBefore(emptyOption, element.firstChild);
+        }
+      } else {
+        this._removeGeneratedEmptyOption();
+        emptyOption = null;
+      }
+    }
+
+    Array.from(element.options).forEach((option) => {
+      option.selected =
+        selectedIds.length === 0 && emptyOption
+          ? option === emptyOption
+          : selectedIds.includes(option.value);
+    });
+  }
+
+  /**
+   * Remove the empty option added by _syncElement, if any
+   * @private
+   */
+  _removeGeneratedEmptyOption() {
+    Array.from(this.$element.options).forEach((option) => {
+      if (option.getAttribute(GENERATED_ATTR) === GENERATED_EMPTY) {
+        removeElement(option);
+      }
+    });
   }
 
   /**
    * Destroy the adapter
    */
   destroy() {
+    // Options that hold a selected item stay, so the select keeps its
+    // value. The empty helper option goes: it was never the integrator's.
+    this._removeGeneratedEmptyOption();
+
     this.data = [];
     this.selection = [];
   }
@@ -1442,7 +1834,9 @@ class AjaxAdapter extends BaseAdapter {
    * @param {Object} params - Query parameters
    * @param {string} params.term - Search term
    * @param {number} params.page - Page number (for pagination)
-   * @returns {Promise<Object>} Results with data and pagination info
+   * @returns {Promise<Object>} Results with data and pagination info. The
+   *   promise never rejects: a failed request resolves with empty results
+   *   and `failed: true`, an aborted one with `aborted: true`.
    */
   query(params = {}) {
     const { term = "", page = 1 } = params;
@@ -1453,10 +1847,10 @@ class AjaxAdapter extends BaseAdapter {
       return Promise.resolve(this.cache.get(cacheKey));
     }
 
-    // Cancel previous request if exists
-    if (this.currentRequest) {
-      this.currentRequest.abort();
-    }
+    // Cancel previous request if exists. A custom transport may return a
+    // plain promise with no abort(); its late response is then discarded
+    // by the caller instead.
+    this._abortCurrentRequest();
 
     // Emit loading event
     this.emit(EVENTS.AJAX_LOADING, { params });
@@ -1474,7 +1868,7 @@ class AjaxAdapter extends BaseAdapter {
 
     return request
       .then((response) => {
-        this.currentRequest = null;
+        this._releaseRequest(request);
 
         // Process results using custom function
         const processedResults = this.ajaxConfig.processResults(
@@ -1505,17 +1899,49 @@ class AjaxAdapter extends BaseAdapter {
         return normalizedResults;
       })
       .catch((error) => {
-        this.currentRequest = null;
+        this._releaseRequest(request);
 
         // Only emit error if it's not an abort
-        if (error.name !== "AbortError") {
+        const aborted = !!error && error.name === "AbortError";
+        if (!aborted) {
           this.emit(EVENTS.AJAX_ERROR, { error, params });
           this.trigger(this.$element, EVENTS.AJAX_ERROR, { error, params });
         }
 
-        // Return empty results on error
-        return { results: [], pagination: { more: false } };
+        // Return empty results on error, flagged so the caller can tell a
+        // failure from a successful empty response
+        return {
+          results: [],
+          pagination: { more: false },
+          failed: !aborted,
+          aborted,
+        };
       });
+  }
+
+  /**
+   * Abort the request in flight, when the transport supports it
+   * @private
+   */
+  _abortCurrentRequest() {
+    if (
+      this.currentRequest &&
+      typeof this.currentRequest.abort === "function"
+    ) {
+      this.currentRequest.abort();
+    }
+  }
+
+  /**
+   * Forget a settled request. A superseded request settles after a newer
+   * one has started, and must not clear the reference to the newer one.
+   * @param {Promise} request - The request that settled
+   * @private
+   */
+  _releaseRequest(request) {
+    if (this.currentRequest === request) {
+      this.currentRequest = null;
+    }
   }
 
   /**
@@ -1583,7 +2009,10 @@ class AjaxAdapter extends BaseAdapter {
     const normalized = {
       ...item, // Keep all custom properties
       id: item.id !== undefined ? item.id : item.text,
-      text: item.text || "",
+      // Always a string, so rendering and search can rely on it. The id
+      // fallback above keeps the original value.
+      text:
+        item.text === undefined || item.text === null ? "" : String(item.text),
       disabled: item.disabled || false,
       selected: item.selected || false,
     };
@@ -1620,10 +2049,8 @@ class AjaxAdapter extends BaseAdapter {
    */
   destroy() {
     // Cancel any pending requests
-    if (this.currentRequest) {
-      this.currentRequest.abort();
-      this.currentRequest = null;
-    }
+    this._abortCurrentRequest();
+    this.currentRequest = null;
 
     // Clear cache
     this.clearCache();
@@ -2030,6 +2457,9 @@ class SelectionAdapter extends BaseAdapter {
         e.stopPropagation();
         e.preventDefault();
 
+        // A disabled select cannot be changed through its UI
+        if (this.instance && this.instance.isDisabled) return;
+
         // Use the clear() method from the main API
         if (this.instance) {
           this.instance.clear();
@@ -2041,6 +2471,12 @@ class SelectionAdapter extends BaseAdapter {
     // Handle remove button clicks (for multiple select) - store handler reference for cleanup
     this._removeClickHandler = (e) => {
       if (e.target.classList.contains("vs-selection__choice__remove")) {
+        // A disabled select cannot be changed through its UI
+        if (this.instance && this.instance.isDisabled) {
+          e.stopPropagation();
+          return;
+        }
+
         const id = e.target.dataset.id;
         const item = this.dataAdapter
           .current()
@@ -2156,8 +2592,12 @@ class Dropdown {
   render() {
     const theme = this.options.get("theme") || "default";
 
+    const customClass = this.options.get("dropdownCssClass");
+
     this.container = createElement("div", {
-      className: `vs-dropdown vs-container--${theme}`,
+      className:
+        `vs-dropdown vs-container--${theme}` +
+        (customClass ? ` ${customClass}` : ""),
       role: "listbox",
     });
 
@@ -2177,11 +2617,22 @@ class Dropdown {
 
     if (this.positionContext === "modal" && this.modalParent) {
       // Position relative to modal
-      const modalRect = this.modalParent.getBoundingClientRect();
+      const parent = this.modalParent;
+      const modalRect = parent.getBoundingClientRect();
+
+      // An absolutely positioned child is placed from the padding box of
+      // the parent and scrolls with its content, so the border and the
+      // scroll offset are part of the coordinates
+      const borderTop = parent.clientTop || 0;
+      const borderLeft = parent.clientLeft || 0;
+      const scrollTop = parent.scrollTop || 0;
+      const scrollLeft = parent.scrollLeft || 0;
 
       // Calculate position relative to modal
-      const relativeTop = anchorRect.bottom - modalRect.top;
-      const relativeLeft = anchorRect.left - modalRect.left;
+      const relativeTop =
+        anchorRect.bottom - modalRect.top - borderTop + scrollTop;
+      const relativeLeft =
+        anchorRect.left - modalRect.left - borderLeft + scrollLeft;
 
       // Check available space within modal
       const spaceBelow = modalRect.bottom - anchorRect.bottom;
@@ -2197,7 +2648,11 @@ class Dropdown {
       this.container.style.position = "absolute";
 
       if (position === "above") {
-        this.container.style.bottom = `${modalRect.bottom - anchorRect.top}px`;
+        // Bottom edge of the padding box, in viewport coordinates
+        const paddingBoxBottom = parent.clientHeight
+          ? modalRect.top + borderTop + parent.clientHeight
+          : modalRect.bottom;
+        this.container.style.bottom = `${paddingBoxBottom - scrollTop - anchorRect.top}px`;
         this.container.style.top = "auto";
       } else {
         this.container.style.top = `${relativeTop}px`;
@@ -2440,16 +2895,21 @@ class SearchBox {
  * @param {Function} func - Function to debounce
  * @param {number} wait - Milliseconds to wait
  * @param {boolean} immediate - If true, trigger function on leading edge instead of trailing
- * @returns {Function} Debounced function with cancel method
+ * @returns {Function} Debounced function with cancel and flush methods
  */
 function debounce$1(func, wait = 250, immediate = false) {
   let timeout;
+  let pendingCall = null;
 
   const debounced = function (...args) {
     const context = this;
 
+    // Remember the trailing call so flush() can run it early
+    pendingCall = immediate ? null : { context, args };
+
     const later = () => {
       timeout = null;
+      pendingCall = null;
       if (!immediate) {
         func.apply(context, args);
       }
@@ -2469,6 +2929,22 @@ function debounce$1(func, wait = 250, immediate = false) {
   debounced.cancel = () => {
     clearTimeout(timeout);
     timeout = null;
+    pendingCall = null;
+  };
+
+  // Run the pending trailing call now instead of waiting for the timer.
+  // Returns true when there was a call to run.
+  debounced.flush = () => {
+    if (!pendingCall) {
+      return false;
+    }
+
+    const { context, args } = pendingCall;
+    clearTimeout(timeout);
+    timeout = null;
+    pendingCall = null;
+    func.apply(context, args);
+    return true;
   };
 
   return debounced;
@@ -2496,6 +2972,8 @@ class DropdownAdapter extends BaseAdapter {
     this._boundHandleScroll = this._handleScroll.bind(this);
     this._inputHandler = null;
     this._searchClickHandler = null;
+    this._queryHandler = null; // Debounced when a search delay is configured
+    this._globalListenersBound = false;
   }
 
   /**
@@ -2524,7 +3002,8 @@ class DropdownAdapter extends BaseAdapter {
     // Determine where to append dropdown
     // If inside a modal, append to modal (like Select2's dropdownParent)
     // This keeps the dropdown within Bootstrap's focus trap
-    const modalElement = this._findModalParent();
+    const customParent = this._resolveDropdownParent();
+    const modalElement = customParent || this._findModalParent();
     if (modalElement) {
       modalElement.appendChild(dropdownElement);
       this.dropdown.setPositionContext("modal", modalElement);
@@ -2535,6 +3014,35 @@ class DropdownAdapter extends BaseAdapter {
 
     // Bind events
     this._bindEvents();
+  }
+
+  /**
+   * Resolve the dropdownParent option (an element or a selector)
+   * @returns {HTMLElement|null} The parent, or null to use the default
+   * @private
+   */
+  _resolveDropdownParent() {
+    const option = this.options.get("dropdownParent");
+    if (!option) {
+      return null;
+    }
+
+    let parent = option;
+    if (typeof option === "string") {
+      try {
+        parent = querySelector(option);
+      } catch {
+        parent = null; // not a valid selector
+      }
+    }
+    if (parent instanceof HTMLElement) {
+      return parent;
+    }
+
+    console.warn(
+      "VanillaSmartSelect: dropdownParent did not resolve to an element; using the default parent",
+    );
+    return null;
   }
 
   /**
@@ -2558,6 +3066,11 @@ class DropdownAdapter extends BaseAdapter {
       ) {
         return element;
       }
+      // Native <dialog>: opened with showModal() it sits in the top layer,
+      // above anything appended to <body>
+      if (element.tagName === "DIALOG") {
+        return element;
+      }
       element = element.parentElement;
     }
 
@@ -2569,14 +3082,7 @@ class DropdownAdapter extends BaseAdapter {
    * @private
    */
   _bindEvents() {
-    // Listen to open/close events
-    this.instance.on(EVENTS.OPENING, () => {
-      this.open();
-    });
-
-    this.instance.on(EVENTS.CLOSING, (data) => {
-      this.close(data);
-    });
+    // open() and close() are called by the instance directly
 
     // SearchBox events
     if (this.searchBox) {
@@ -2597,6 +3103,10 @@ class DropdownAdapter extends BaseAdapter {
       const queryHandler =
         searchDelay > 0 ? debounce$1(handleQuery, searchDelay) : handleQuery;
 
+      // Keep a reference so a pending (debounced) query can be flushed
+      // or cancelled
+      this._queryHandler = queryHandler;
+
       // Emit query event on input - store handler reference for cleanup
       this._inputHandler = (e) => {
         const term = e.target.value;
@@ -2610,13 +3120,52 @@ class DropdownAdapter extends BaseAdapter {
       };
       input.addEventListener("click", this._searchClickHandler);
     }
+  }
 
-    // Close on outside click - use bound reference for proper cleanup
+  /**
+   * Listen on document/window only while the dropdown is open, so a page
+   * with many selects does not pay for one scroll handler per instance
+   * @private
+   */
+  _addGlobalListeners() {
+    if (this._globalListenersBound) return;
+    this._globalListenersBound = true;
+
+    // Close on outside click
     document.addEventListener("click", this._boundHandleOutsideClick);
 
-    // Reposition on scroll/resize - use bound references for proper cleanup
+    // Reposition on scroll/resize
     window.addEventListener("resize", this._boundHandleResize);
     window.addEventListener("scroll", this._boundHandleScroll, true);
+  }
+
+  /**
+   * @private
+   */
+  _removeGlobalListeners() {
+    if (!this._globalListenersBound) return;
+    this._globalListenersBound = false;
+
+    document.removeEventListener("click", this._boundHandleOutsideClick);
+    window.removeEventListener("resize", this._boundHandleResize);
+    window.removeEventListener("scroll", this._boundHandleScroll, true);
+  }
+
+  /**
+   * Whether focus sits on another element of the page, outside this
+   * component. Focus on <body> (nothing focused) does not count.
+   * @returns {boolean}
+   * @private
+   */
+  _focusIsElsewhere() {
+    const active = document.activeElement;
+    if (!active || active === document.body) return false;
+
+    const dropdownEl = this.dropdown.getContainer();
+    return !(
+      (this.container && this.container.contains(active)) ||
+      (dropdownEl && dropdownEl.contains(active))
+    );
   }
 
   /**
@@ -2638,7 +3187,9 @@ class DropdownAdapter extends BaseAdapter {
       this.container.contains(e.target) || dropdownEl.contains(e.target);
 
     if (!isClickInside) {
-      this.instance.close();
+      // The mousedown of this click may already have put focus on another
+      // field; closing must not pull it back to the selection
+      this.instance.close({ focus: !this._focusIsElsewhere() });
     }
   }
 
@@ -2668,6 +3219,7 @@ class DropdownAdapter extends BaseAdapter {
   open() {
     this.dropdown.open();
     this.dropdown.position(this.anchorElement);
+    this._addGlobalListeners();
 
     // Set flag to prevent immediate close from the same click event
     this._justOpened = true;
@@ -2697,9 +3249,14 @@ class DropdownAdapter extends BaseAdapter {
   close(options = {}) {
     // Close dropdown
     this.dropdown.close();
+    this._removeGlobalListeners();
 
     // Clear search box
     if (this.searchBox) {
+      // Drop a search still waiting for the debounce: it would run after
+      // the box is emptied and leave the list filtered by a term the user
+      // no longer sees.
+      this.cancelPendingQuery();
       this.searchBox.clear();
       // Re-query to show all results next time
       this.instance.emit(EVENTS.QUERY, { term: "" });
@@ -2711,10 +3268,31 @@ class DropdownAdapter extends BaseAdapter {
 
       // Return focus to the selection element so mouse and keyboard
       // interactions behave consistently — unless the close was triggered
-      // by focus intentionally leaving (e.g. Tab), signalled via focus: false.
+      // by focus intentionally leaving (e.g. Tab or a click on another
+      // field), signalled via focus: false.
       if (options.focus !== false) {
         this.anchorElement.focus();
       }
+    }
+  }
+
+  /**
+   * Run a search that is still waiting for the debounce right away
+   * @returns {boolean} Whether there was a pending search
+   */
+  flushPendingQuery() {
+    if (this._queryHandler && typeof this._queryHandler.flush === "function") {
+      return this._queryHandler.flush();
+    }
+    return false;
+  }
+
+  /**
+   * Discard a search that is still waiting for the debounce
+   */
+  cancelPendingQuery() {
+    if (this._queryHandler && typeof this._queryHandler.cancel === "function") {
+      this._queryHandler.cancel();
     }
   }
 
@@ -2749,9 +3327,11 @@ class DropdownAdapter extends BaseAdapter {
   destroy() {
     // Properly remove event listeners to prevent memory leaks
     // Use the same bound references that were used in addEventListener
-    document.removeEventListener("click", this._boundHandleOutsideClick);
-    window.removeEventListener("resize", this._boundHandleResize);
-    window.removeEventListener("scroll", this._boundHandleScroll, true);
+    this._removeGlobalListeners();
+
+    // Drop any search still waiting for the debounce
+    this.cancelPendingQuery();
+    this._queryHandler = null;
 
     // Remove searchBox event listeners if they exist
     if (this.searchBox) {
@@ -2789,6 +3369,7 @@ class ResultsList {
     this.container = null;
     this.highlightedIndex = -1;
     this.results = [];
+    this._selectedIds = new Set(); // Ids (as strings) of the selected items
 
     // Cache template function for performance (avoids repeated options.get calls)
     this._cachedTemplateResult = options.get("templateResult");
@@ -2886,7 +3467,9 @@ class ResultsList {
       role: "option",
       "data-index": index,
       "data-id": item.id,
-      "aria-selected": item.selected ? "true" : "false",
+      [ARIA.SELECTED]: this._selectedIds.has(String(item.id))
+        ? ARIA.TRUE
+        : ARIA.FALSE,
     });
 
     if (item.disabled) {
@@ -2927,6 +3510,24 @@ class ResultsList {
     );
 
     this.container.appendChild(noResults);
+  }
+
+  /**
+   * Tell the list which items are selected. Rows already rendered are
+   * updated in place; rows rendered later pick the state up on render.
+   * @param {Array<string|number>} ids - Ids of the selected items
+   */
+  setSelectedIds(ids) {
+    this._selectedIds = new Set(ids.map((id) => String(id)));
+
+    if (!this.container) return;
+
+    this.container.querySelectorAll(".vs-result").forEach((element) => {
+      element.setAttribute(
+        ARIA.SELECTED,
+        this._selectedIds.has(element.dataset.id) ? ARIA.TRUE : ARIA.FALSE,
+      );
+    });
   }
 
   /**
@@ -3918,7 +4519,9 @@ class SearchManager {
 
     // Normalize search term and item text
     const normalizedTerm = removeDiacritics(term.toLowerCase());
-    const normalizedText = removeDiacritics(item.text.toLowerCase());
+    const normalizedText = removeDiacritics(
+      String(item.text ?? "").toLowerCase(),
+    );
 
     // Check matching strategy
     const matchStrategy = this.options.get("matchStrategy") || "contains";
@@ -4028,6 +4631,7 @@ class ResultsAdapter extends BaseAdapter {
     this.isLoadingMore = false;
     this.accumulatedResults = [];
     this.currentSearchToken = null; // Token to prevent race conditions
+    this._pendingSearchToken = null; // Token of the search awaiting a response
 
     // Store timeout references for proper cleanup
     this._limitMessageTimeout = null;
@@ -4060,7 +4664,21 @@ class ResultsAdapter extends BaseAdapter {
     this._bindEvents();
 
     // Initial render
+    this._syncSelectedState();
     this.update();
+  }
+
+  /**
+   * Pass the current selection on to the results list, so each row's
+   * aria-selected reflects it
+   * @private
+   */
+  _syncSelectedState() {
+    if (!this.dataAdapter) return;
+
+    this.results.setSelectedIds(
+      this.dataAdapter.current().map((item) => item.id),
+    );
   }
 
   /**
@@ -4099,9 +4717,15 @@ class ResultsAdapter extends BaseAdapter {
         return;
       }
 
-      // Find the item (search recursively in groups)
-      const allResults = this.dataAdapter.query({ term: "" });
-      const item = this._findItemById(allResults, id);
+      // The rendered row maps to an entry of the rendered list. This also
+      // covers rows that are not part of the data, such as a "create tag"
+      // row. Fall back to looking the id up in the data.
+      const rendered = this.results.flatResults || [];
+      const renderedItem = rendered[parseInt(resultEl.dataset.index, 10)];
+      const item =
+        renderedItem && String(renderedItem.id) === id
+          ? renderedItem
+          : this._findItemById(this.dataAdapter.query({ term: "" }), id);
 
       if (item) {
         // Prevent default to avoid any unwanted behavior
@@ -4117,6 +4741,10 @@ class ResultsAdapter extends BaseAdapter {
       const resultEl = e.target.closest(".vs-result");
       if (!resultEl) return;
 
+      // Disabled items are never highlighted by the pointer: a highlighted
+      // item is what Enter selects.
+      if (resultEl.classList.contains("vs-result--disabled")) return;
+
       const index = parseInt(resultEl.dataset.index, 10);
       this.results.highlight(index);
     };
@@ -4128,7 +4756,10 @@ class ResultsAdapter extends BaseAdapter {
     // is still closed at that point).
     this.instance.on(EVENTS.OPEN, () => {
       if (this.ajaxAdapter) {
-        this.update(this.currentSearchTerm);
+        // Search for what the search box shows. It was emptied when the
+        // dropdown closed, so this is normally the empty term.
+        const searchBox = this.dropdownAdapter && this.dropdownAdapter.searchBox;
+        this.update(searchBox ? searchBox.getValue() : "");
       }
     });
 
@@ -4137,12 +4768,24 @@ class ResultsAdapter extends BaseAdapter {
       this.update(data.term);
     });
 
+    // A selection change re-renders the local list. Remote results do not
+    // depend on the selection, so there is nothing to fetch again.
     this.instance.on(EVENTS.SELECT, () => {
-      this.update();
+      this._syncSelectedState();
+      if (!this.ajaxAdapter) {
+        this.update();
+      }
     });
 
     this.instance.on(EVENTS.UNSELECT, () => {
-      this.update();
+      this._syncSelectedState();
+      if (!this.ajaxAdapter) {
+        this.update();
+      }
+    });
+
+    this.instance.on(EVENTS.CLEAR, () => {
+      this._syncSelectedState();
     });
 
     // Listen to selection limit reached
@@ -4253,11 +4896,16 @@ class ResultsAdapter extends BaseAdapter {
    * @private
    */
   _updateWithAjax(term, append = false) {
-    // Reset pagination if search term changed
+    // A different term can never be appended to the current pages
     if (term !== this.currentSearchTerm) {
-      this.currentPage = 1;
       this.accumulatedResults = [];
       append = false;
+    }
+
+    // Anything that is not "load the next page" starts from page 1 -
+    // including repeating the same term (e.g. reopening the dropdown).
+    if (!append) {
+      this.currentPage = 1;
     }
 
     this.currentSearchTerm = term;
@@ -4267,15 +4915,38 @@ class ResultsAdapter extends BaseAdapter {
     const searchToken = Symbol("search");
     this.currentSearchToken = searchToken;
 
+    // Until this search is answered, the list on screen belongs to the
+    // previous one (see isSearchPending)
+    if (!append) {
+      this._pendingSearchToken = searchToken;
+    }
+    const settle = () => {
+      if (this._pendingSearchToken === searchToken) {
+        this._pendingSearchToken = null;
+      }
+    };
+
     // Query AJAX adapter (returns a promise). Return the chain so callers
     // (e.g. loadMore) can attach `.finally()` and tie lifecycle hooks to
     // the actual end of the request — not to a fixed timer.
     return this.ajaxAdapter
       .query({ term, page: this.currentPage })
       .then((response) => {
+        settle();
+
         // Check if this search is still valid (not superseded by a newer search)
         if (this.currentSearchToken !== searchToken) {
           // This search has been superseded - ignore results
+          return;
+        }
+
+        // Aborted without a newer search taking over (e.g. destroy)
+        if (response.aborted) {
+          return;
+        }
+
+        if (response.failed) {
+          this._handleAjaxFailure(append);
           return;
         }
 
@@ -4294,6 +4965,10 @@ class ResultsAdapter extends BaseAdapter {
         // Update DataAdapter with all accumulated results (for selection tracking)
         this.dataAdapter.setData(this.accumulatedResults);
 
+        // Re-rendering drops the highlight; when appending a page, the
+        // user's position in the list must survive it
+        const previousHighlight = append ? this.results.highlightedIndex : -1;
+
         // Update results list
         this.results.update(this.accumulatedResults);
 
@@ -4304,6 +4979,13 @@ class ResultsAdapter extends BaseAdapter {
           !append
         ) {
           this._autoHighlightSelectedOrFirst(this.accumulatedResults);
+        } else if (previousHighlight >= 0) {
+          this.results.highlight(previousHighlight);
+          if (this.instance.accessibilityManager) {
+            this.instance.accessibilityManager.updateActiveDescendant(
+              previousHighlight,
+            );
+          }
         }
 
         // Emit results event for accessibility announcements
@@ -4312,6 +4994,8 @@ class ResultsAdapter extends BaseAdapter {
         });
       })
       .catch((error) => {
+        settle();
+
         // Check if this search is still valid before showing error
         if (this.currentSearchToken !== searchToken) {
           // This search has been superseded - ignore error
@@ -4327,6 +5011,44 @@ class ResultsAdapter extends BaseAdapter {
           this.instance.emit(EVENTS.RESULTS, { results: [] });
         }
       });
+  }
+
+  /**
+   * React to a request that failed (the error itself was already reported
+   * through the AJAX_ERROR event)
+   * @param {boolean} append - Whether the failed request was a "load more"
+   * @private
+   */
+  _handleAjaxFailure(append) {
+    if (append) {
+      // Keep the pages already loaded and step back, so scrolling again
+      // retries the page that failed. The message shown by the AJAX_ERROR
+      // listener sits below the list and expires on its own.
+      this.currentPage = Math.max(1, this.currentPage - 1);
+      return;
+    }
+
+    // Nothing could be loaded: the error message is the only content, so
+    // it replaces the list (instead of "no results") and stays until the
+    // next search.
+    this.hasMore = false;
+    this.accumulatedResults = [];
+    this.dataAdapter.setData([]);
+    this.results.clear();
+    this._renderErrorMessage(true);
+    this.instance.emit(EVENTS.RESULTS, { results: [] });
+  }
+
+  /**
+   * Whether a search was sent and its results have not arrived yet. While
+   * true, the list on screen still belongs to the previous search.
+   * @returns {boolean} Is a search pending
+   */
+  isSearchPending() {
+    return (
+      this._pendingSearchToken !== null &&
+      this._pendingSearchToken === this.currentSearchToken
+    );
   }
 
   /**
@@ -4511,64 +5233,30 @@ class ResultsAdapter extends BaseAdapter {
    * @private
    */
   _autoHighlightFirst(results) {
-    // Find first non-disabled item
-    for (let i = 0; i < results.length; i++) {
-      const item = results[i];
+    // Walk the results in rendered order. flatIndex counts rendered items
+    // only (group headers are not items), which is the index highlight()
+    // and aria-activedescendant work with.
+    let flatIndex = 0;
 
-      // Skip groups - look into children
-      if (item.children && Array.isArray(item.children)) {
-        // For groups, find first non-disabled child
-        for (let j = 0; j < item.children.length; j++) {
-          if (!item.children[j].disabled) {
-            // Calculate the actual index in the flattened results
-            const flatIndex = this._getFlatIndexForGroupChild(results, i, j);
-            this.results.highlight(flatIndex);
+    for (const item of results) {
+      const renderedItems =
+        item.children && Array.isArray(item.children) ? item.children : [item];
 
-            // Update ARIA activedescendant
-            if (this.instance.accessibilityManager) {
-              this.instance.accessibilityManager.updateActiveDescendant(
-                flatIndex,
-              );
-            }
-            return;
-          }
-        }
-      } else {
-        // Regular item - highlight if not disabled
-        if (!item.disabled) {
-          this.results.highlight(i);
+      for (const renderedItem of renderedItems) {
+        if (!renderedItem.disabled) {
+          this.results.highlight(flatIndex);
 
           // Update ARIA activedescendant
           if (this.instance.accessibilityManager) {
-            this.instance.accessibilityManager.updateActiveDescendant(i);
+            this.instance.accessibilityManager.updateActiveDescendant(
+              flatIndex,
+            );
           }
           return;
         }
-      }
-    }
-  }
-
-  /**
-   * Get flat index for a child within a group
-   * @param {Array} results - All results
-   * @param {number} groupIndex - Group index
-   * @param {number} childIndex - Child index within group
-   * @returns {number} Flat index
-   * @private
-   */
-  _getFlatIndexForGroupChild(results, groupIndex, childIndex) {
-    let flatIndex = 0;
-
-    for (let i = 0; i < groupIndex; i++) {
-      if (results[i].children) {
-        flatIndex += results[i].children.length;
-      } else {
         flatIndex++;
       }
     }
-
-    flatIndex += childIndex;
-    return flatIndex;
   }
 
   /**
@@ -4577,6 +5265,9 @@ class ResultsAdapter extends BaseAdapter {
    */
   selectItem(item) {
     if (!this.dataAdapter) return;
+
+    // Disabled items cannot be selected, whatever the entry point
+    if (!item || item.disabled) return;
 
     // Try to select the item - returns false if limit reached or already selected
     const selectionSuccess = this.dataAdapter.select(item);
@@ -4597,13 +5288,19 @@ class ResultsAdapter extends BaseAdapter {
       }
 
       // Selection was successful - proceed with normal flow
-      // Clear search box
+      // Clear search box (and any search still waiting for the debounce,
+      // which would otherwise filter the list by the term just cleared)
       if (this.dropdownAdapter && this.dropdownAdapter.searchBox) {
+        this.dropdownAdapter.cancelPendingQuery();
         this.dropdownAdapter.searchBox.clear();
       }
 
-      // Refresh results to show all items again
-      this.update("");
+      // Refresh results to show all items again. Remote results that were
+      // already loaded for the empty term stay as they are: fetching again
+      // would throw away the pages loaded so far.
+      if (!(this.ajaxAdapter && this.currentSearchTerm === "")) {
+        this.update("");
+      }
 
       // Re-focus search input for next selection
       if (this.dropdownAdapter && this.dropdownAdapter.searchBox) {
@@ -4754,7 +5451,16 @@ class ResultsAdapter extends BaseAdapter {
    */
   showError(error) {
     console.error("AJAX error:", error);
+    this._renderErrorMessage(false);
+  }
 
+  /**
+   * Render the "could not load" message at the end of the results
+   * @param {boolean} persistent - Keep the message until the next render
+   *   instead of removing it after 5 seconds
+   * @private
+   */
+  _renderErrorMessage(persistent) {
     const resultsContainer = this.results.getContainer();
     if (!resultsContainer) return;
 
@@ -4781,6 +5487,8 @@ class ResultsAdapter extends BaseAdapter {
     errorEl.textContent = errorMessage;
 
     resultsContainer.appendChild(errorEl);
+
+    if (persistent) return;
 
     // Auto-remove after 5 seconds
     this._errorMessageTimeout = setTimeout(() => {
@@ -4992,11 +5700,31 @@ class KeyboardManager {
     const key = e.which || e.keyCode;
 
     switch (key) {
-      case KEYS.ENTER:
+      case KEYS.ENTER: {
         // Select highlighted item
         e.preventDefault();
+
+        // If the user pressed Enter before the search debounce fired, run
+        // that search first so the highlight reflects what was typed.
+        const dropdownAdapter = this.instance.dropdownAdapter;
+        const hadPendingSearch = dropdownAdapter
+          ? dropdownAdapter.flushPendingQuery()
+          : false;
+
+        // Remote results arrive later: while a search is unanswered (the
+        // one just flushed, or one sent earlier), the highlighted item
+        // still belongs to the previous search, so don't select it.
+        if (
+          this.instance.ajaxAdapter &&
+          (hadPendingSearch ||
+            (this.resultsAdapter && this.resultsAdapter.isSearchPending()))
+        ) {
+          break;
+        }
+
         this._selectHighlighted();
         break;
+      }
 
       case KEYS.ESC:
         // Close dropdown
@@ -5070,33 +5798,35 @@ class KeyboardManager {
 
     if (totalResults === 0) return;
 
-    let newIndex = currentIndex + direction;
-
-    // Wrap around
-    if (newIndex < 0) {
-      newIndex = totalResults - 1;
-    } else if (newIndex >= totalResults) {
-      newIndex = 0;
-    }
-
     // Get flat list of rendered items for checking disabled state
     const renderedItems = this._getFlatRenderedItems(results.results);
 
-    // Skip disabled items
-    while (renderedItems[newIndex]?.disabled) {
+    // Walk in the given direction, wrapping around, until an enabled item
+    // is found. The walk is bounded by the number of items: comparing
+    // against the starting index is not enough, because that index is -1
+    // when nothing is highlighted and would never be reached again.
+    let newIndex = currentIndex;
+    let found = false;
+
+    for (let step = 0; step < totalResults; step++) {
       newIndex += direction;
 
-      // Wrap around again if needed
+      // Wrap around
       if (newIndex < 0) {
         newIndex = totalResults - 1;
       } else if (newIndex >= totalResults) {
         newIndex = 0;
       }
 
-      // Prevent infinite loop if all items are disabled
-      if (newIndex === currentIndex) {
-        return;
+      if (!renderedItems[newIndex]?.disabled) {
+        found = true;
+        break;
       }
+    }
+
+    // Every item is disabled - nothing to highlight
+    if (!found) {
+      return;
     }
 
     results.highlight(newIndex);
@@ -5187,8 +5917,10 @@ class KeyboardManager {
   _selectHighlighted() {
     if (!this.resultsAdapter) return false;
 
+    // A disabled item can be highlighted (e.g. it is the current
+    // selection), but it can never be selected.
     const highlighted = this.resultsAdapter.results.getHighlighted();
-    if (highlighted) {
+    if (highlighted && !highlighted.disabled) {
       this.resultsAdapter.selectItem(highlighted);
       return true;
     }
@@ -5244,12 +5976,18 @@ class KeyboardManager {
  * Handles accessibility features for improved screen reader experience
  */
 
+
 class AccessibilityManager {
   constructor(instance, options) {
     this.instance = instance;
     this.options = options;
     this.liveRegion = null;
     this._announceTimeout = null;
+
+    // <label> elements of the original select, for cleanup
+    this._labels = [];
+    this._generatedLabelIds = [];
+    this._labelClickHandler = null;
   }
 
   /**
@@ -5293,6 +6031,7 @@ class AccessibilityManager {
 
     // Generate unique IDs
     const baseId = `vs-${Math.random().toString(36).substr(2, 9)}`;
+    this._baseId = baseId;
     const resultsId = `${baseId}-results`;
 
     // Set IDs
@@ -5315,6 +6054,69 @@ class AccessibilityManager {
 
     // Results ARIA
     this.resultsElement.setAttribute("role", "listbox");
+
+    // Accessible name and description
+    this._setupLabelling(baseId);
+  }
+
+  /**
+   * Give the combobox the accessible name and description of the select
+   * it replaces. The original select is hidden, so its <label> and its own
+   * aria-* attributes would otherwise reach nobody.
+   * @param {string} baseId - Prefix for generated ids
+   * @private
+   */
+  _setupLabelling(baseId) {
+    const select = this.instance.element;
+    const selection = this.selectionElement;
+    const labels = select.labels ? Array.from(select.labels) : [];
+
+    // Name: explicit option first, then what the select itself declares,
+    // then its <label> elements
+    const ariaLabel = this.options.get("ariaLabel");
+    if (ariaLabel) {
+      selection.setAttribute(ARIA.LABEL, ariaLabel);
+    } else if (select.getAttribute(ARIA.LABELLEDBY)) {
+      selection.setAttribute(
+        ARIA.LABELLEDBY,
+        select.getAttribute(ARIA.LABELLEDBY),
+      );
+    } else if (select.getAttribute(ARIA.LABEL)) {
+      selection.setAttribute(ARIA.LABEL, select.getAttribute(ARIA.LABEL));
+    } else if (labels.length > 0) {
+      const ids = labels.map((label, index) => {
+        if (!label.id) {
+          label.id = `${baseId}-label-${index}`;
+          this._generatedLabelIds.push(label);
+        }
+        return label.id;
+      });
+      selection.setAttribute(ARIA.LABELLEDBY, ids.join(" "));
+    }
+
+    // Description
+    const describedBy =
+      this.options.get("ariaDescribedBy") ||
+      select.getAttribute(ARIA.DESCRIBEDBY);
+    if (describedBy) {
+      selection.setAttribute(ARIA.DESCRIBEDBY, describedBy);
+    }
+
+    // A label click focuses its control. The hidden select cannot take
+    // focus, so send it to the combobox instead.
+    this._labels = labels;
+    this._labelClickHandler = (e) => {
+      const container = this.instance.container;
+      if (this.instance.isDisabled) return;
+      // Clicks inside the component (a label wrapping the select also
+      // wraps the rendered container) are handled by the component itself
+      if (container && container.contains(e.target)) return;
+
+      this.instance.focus();
+    };
+    labels.forEach((label) => {
+      label.addEventListener("click", this._labelClickHandler);
+    });
   }
 
   /**
@@ -5389,7 +6191,8 @@ class AccessibilityManager {
 
       // Ensure item has an ID
       if (!activeItem.id) {
-        activeItem.id = `vs-result-${index}`;
+        // Prefixed per instance: two selects on a page must not share ids
+        activeItem.id = `${this._baseId || "vs"}-result-${index}`;
       }
 
       this.selectionElement.setAttribute(
@@ -5427,6 +6230,19 @@ class AccessibilityManager {
     clearTimeout(this._announceTimeout);
     this._announceTimeout = null;
 
+    // Leave the labels as they were found
+    if (this._labelClickHandler) {
+      this._labels.forEach((label) => {
+        label.removeEventListener("click", this._labelClickHandler);
+      });
+      this._labelClickHandler = null;
+    }
+    this._generatedLabelIds.forEach((label) => {
+      label.removeAttribute("id");
+    });
+    this._labels = [];
+    this._generatedLabelIds = [];
+
     if (this.liveRegion && this.liveRegion.parentNode) {
       this.liveRegion.parentNode.removeChild(this.liveRegion);
     }
@@ -5453,6 +6269,23 @@ class VanillaSmartSelect extends EventEmitter {
       throw new Error("Invalid element provided to VanillaSmartSelect");
     }
 
+    // Validate everything that can be rejected before touching the
+    // element, so a failed init leaves it (and any instance already
+    // running on it) exactly as it was.
+    if (this.element.tagName !== "SELECT") {
+      throw new Error(
+        "VanillaSmartSelect must be initialized on a <select> element",
+      );
+    }
+    if (!this.element.parentNode) {
+      throw new Error(
+        "VanillaSmartSelect requires the <select> to have a parent element",
+      );
+    }
+
+    // Initialize options (throws on invalid options)
+    this.options = new Options(options);
+
     // Hide original select to prevent FOUC (Flash of Unstyled Content)
     this.element.setAttribute("data-vs-initializing", "true");
 
@@ -5461,9 +6294,6 @@ class VanillaSmartSelect extends EventEmitter {
       this.element._vanillaSmartSelect.destroy();
     }
     this.element._vanillaSmartSelect = this;
-
-    // Initialize options
-    this.options = new Options(options);
 
     // State
     this.isDisabled = false;
@@ -5509,32 +6339,49 @@ class VanillaSmartSelect extends EventEmitter {
    * @private
    */
   _init() {
-    // Verify element is a select element
-    if (this.element.tagName !== "SELECT") {
-      throw new Error(
-        "VanillaSmartSelect must be initialized on a <select> element",
-      );
-    }
-
     // Check if already initialized
     if (this._isInitialized) {
       return;
     }
 
-    // Apply disabled state from element
-    if (this.element.disabled) {
+    // The language may be given as a locale code ('pt-BR')
+    const language = this.options.get("language");
+    if (typeof language === "string") {
+      this.options.set("language", getLanguage(language));
+    }
+
+    // Apply disabled state from the element or from the option
+    if (this.element.disabled || this.options.get("disabled")) {
       this.options.set("disabled", true);
+      this.element.disabled = true;
       this.isDisabled = true;
     }
 
     // Apply multiple state from element
     if (this.element.multiple) {
       this.options.set("multiple", true);
+    } else if (this.options.get("multiple")) {
+      // A single <select> can only hold one value, so the rest of a
+      // multiple selection would never be submitted.
+      this.element.multiple = true;
+      this._madeElementMultiple = true;
+    }
+
+    // A single select with <option value="">Choose...</option> and no
+    // placeholder option: that text is its placeholder.
+    if (!this.options.get("multiple") && !this.options.get("placeholder")) {
+      const emptyOption = Array.from(this.element.options).find(
+        (option) => option.value === "",
+      );
+      if (emptyOption && emptyOption.text) {
+        this.options.set("placeholder", emptyOption.text);
+      }
     }
 
     this._createContainers();
     this._initializeAdapters();
     this._initializeManagers();
+    this._applyDisabledState();
     this._bindEvents();
     this._loadInitialData();
 
@@ -5652,23 +6499,37 @@ class VanillaSmartSelect extends EventEmitter {
   }
 
   /**
+   * Reflect this.isDisabled on the rendered component: container class,
+   * aria-disabled and focusability of the selection element.
+   * @private
+   */
+  _applyDisabledState() {
+    if (this.container) {
+      this.container.classList.toggle(
+        "vs-container--disabled",
+        this.isDisabled,
+      );
+    }
+
+    const selectionElement = this.selectionAdapter
+      ? this.selectionAdapter.selection.getContainer()
+      : null;
+    if (!selectionElement) return;
+
+    if (this.isDisabled) {
+      selectionElement.setAttribute(ARIA.DISABLED, ARIA.TRUE);
+      selectionElement.setAttribute("tabindex", "-1");
+    } else {
+      selectionElement.removeAttribute(ARIA.DISABLED);
+      selectionElement.setAttribute("tabindex", "0");
+    }
+  }
+
+  /**
    * Bind event listeners
    * @private
    */
   _bindEvents() {
-    // Accessibility events
-    this.on(EVENTS.OPENING, () => {
-      if (this.accessibilityManager) {
-        this.accessibilityManager.onOpen();
-      }
-    });
-
-    this.on(EVENTS.CLOSING, () => {
-      if (this.accessibilityManager) {
-        this.accessibilityManager.onClose();
-      }
-    });
-
     this.on(EVENTS.SELECT, (data) => {
       if (this.accessibilityManager && data.data) {
         this.accessibilityManager.announceSelection(data.data);
@@ -5694,6 +6555,88 @@ class VanillaSmartSelect extends EventEmitter {
     this.on(EVENTS.CHANGE, () => {
       this._updateValidationState();
     });
+
+    // Callback options, the shorthand for listening to the events
+    const callbacks = [
+      [EVENTS.SELECT, "onSelect", (payload) => payload.data],
+      [EVENTS.UNSELECT, "onUnselect", (payload) => payload.data],
+      [EVENTS.CHANGE, "onChange", (payload) => payload.value],
+    ];
+    callbacks.forEach(([eventName, optionName, argument]) => {
+      this.on(eventName, (payload) => {
+        const callback = this.options.get(optionName);
+        if (typeof callback === "function") {
+          callback.call(this, argument(payload));
+        }
+      });
+    });
+
+    // Search events are also DOM events on the select, like the others
+    [EVENTS.QUERY, EVENTS.RESULTS].forEach((eventName) => {
+      this.on(eventName, (payload) => {
+        this.trigger(this.element, eventName, payload);
+      });
+    });
+
+    // Follow a value set on the select by outside code that then fires a
+    // native change. The change the component fires itself is skipped.
+    this._nativeChangeHandler = () => {
+      if (
+        !this.dataAdapter ||
+        this.dataAdapter._dispatchingChange ||
+        this.dataAdapter.matchesElement()
+      ) {
+        return;
+      }
+      this.dataAdapter.refreshSelection();
+      this._renderSelectionState();
+    };
+    this.element.addEventListener("change", this._nativeChangeHandler);
+
+    // Follow form.reset(). The event fires before the form is reset, so
+    // the select is read on the next tick (and only if nobody cancelled).
+    this._form = this.element.form;
+    if (this._form) {
+      this._formResetHandler = (event) => {
+        setTimeout(() => {
+          if (!event.defaultPrevented && this._isInitialized) {
+            this._refresh(true);
+          }
+        }, 0);
+      };
+      this._form.addEventListener("reset", this._formResetHandler);
+    }
+  }
+
+  /**
+   * Re-render what depends on the data and on the selection
+   * @private
+   */
+  _renderSelectionState() {
+    if (this.selectionAdapter) {
+      this.selectionAdapter.update();
+    }
+    if (this.resultsAdapter) {
+      // AJAX results come from the server, not from the select
+      if (!this.ajaxAdapter) {
+        this.resultsAdapter.update(this.resultsAdapter.currentSearchTerm || "");
+      }
+      this.resultsAdapter._syncSelectedState();
+    }
+    this._updateValidationState();
+  }
+
+  /**
+   * @param {boolean} afterReset - The form was reset
+   * @returns {VanillaSmartSelect} this for chaining
+   * @private
+   */
+  _refresh(afterReset) {
+    if (this.dataAdapter) {
+      this.dataAdapter.refresh(afterReset);
+      this._renderSelectionState();
+    }
+    return this;
   }
 
   /**
@@ -5793,7 +6736,9 @@ class VanillaSmartSelect extends EventEmitter {
 
     // For multiple select, handle array of values
     if (Array.isArray(value)) {
-      this.clear(); // Clear first
+      // Clear first. The selects below report the change, so the clear
+      // does not add a vs:change of its own.
+      this._clear(false);
       value.forEach((id) => this.select(id));
       return this;
     }
@@ -5819,6 +6764,11 @@ class VanillaSmartSelect extends EventEmitter {
     // Set data
     if (this.dataAdapter) {
       this.dataAdapter.setData(data);
+
+      // Show the new data in the list (remote results are not replaced)
+      if (this.resultsAdapter && !this.ajaxAdapter) {
+        this.resultsAdapter.update(this.resultsAdapter.currentSearchTerm || "");
+      }
     }
     return this;
   }
@@ -5840,6 +6790,13 @@ class VanillaSmartSelect extends EventEmitter {
     );
     if (!openingAllowed) {
       return;
+    }
+
+    // Open explicitly: the dropdown must not depend on a listener of the
+    // event below, which integrators can remove with off()
+    this.dropdownAdapter.open();
+    if (this.accessibilityManager) {
+      this.accessibilityManager.onOpen();
     }
 
     this.emit(EVENTS.OPENING);
@@ -5878,7 +6835,13 @@ class VanillaSmartSelect extends EventEmitter {
       return;
     }
 
-    this.emit(EVENTS.CLOSING, { focus: options.focus !== false });
+    const closeOptions = { focus: options.focus !== false };
+    this.dropdownAdapter.close(closeOptions);
+    if (this.accessibilityManager) {
+      this.accessibilityManager.onClose();
+    }
+
+    this.emit(EVENTS.CLOSING, closeOptions);
 
     // Emit closed event
     this.emit(EVENTS.CLOSE);
@@ -5914,9 +6877,7 @@ class VanillaSmartSelect extends EventEmitter {
     this.element.disabled = false;
     this.options.set("disabled", false);
 
-    if (this.container) {
-      this.container.classList.remove("vs-container--disabled");
-    }
+    this._applyDisabledState();
   }
 
   /**
@@ -5931,9 +6892,7 @@ class VanillaSmartSelect extends EventEmitter {
     this.element.disabled = true;
     this.options.set("disabled", true);
 
-    if (this.container) {
-      this.container.classList.add("vs-container--disabled");
-    }
+    this._applyDisabledState();
 
     // Close if open
     if (this.isOpen()) {
@@ -5954,9 +6913,22 @@ class VanillaSmartSelect extends EventEmitter {
    * @returns {VanillaSmartSelect} this for chaining
    */
   clear() {
+    return this._clear(true);
+  }
+
+  /**
+   * Clear the selection
+   * @param {boolean} reportChange - Fire vs:change when something was
+   *   selected
+   * @returns {VanillaSmartSelect} this for chaining
+   * @private
+   */
+  _clear(reportChange) {
     if (!this.dataAdapter) {
       return this;
     }
+
+    const hadSelection = this.dataAdapter.current().length > 0;
 
     // Emit clearing event (preventable)
     const clearingAllowed = this.trigger(
@@ -5979,6 +6951,12 @@ class VanillaSmartSelect extends EventEmitter {
     this.emit(EVENTS.CLEAR);
     this.trigger(this.element, EVENTS.CLEAR);
 
+    if (reportChange && hadSelection) {
+      const value = this.dataAdapter.getValue();
+      this.emit(EVENTS.CHANGE, { value });
+      this.trigger(this.element, EVENTS.CHANGE, { value });
+    }
+
     // Call onClear callback
     const onClear = this.options.get("onClear");
     if (typeof onClear === "function") {
@@ -5986,6 +6964,16 @@ class VanillaSmartSelect extends EventEmitter {
     }
 
     return this;
+  }
+
+  /**
+   * Re-read the options and the selection from the original <select>.
+   * Call it after changing the select directly (options added or removed,
+   * value set without a change event). Fires no event.
+   * @returns {VanillaSmartSelect} this for chaining
+   */
+  refresh() {
+    return this._refresh(false);
   }
 
   /**
@@ -6077,18 +7065,15 @@ class VanillaSmartSelect extends EventEmitter {
       return this;
     }
 
-    // Get current data
-    const currentData = this.dataAdapter.query({ term: "" });
-
-    // Add new option
-    currentData.push(option);
-
-    // Update data
-    this.dataAdapter.setData(currentData);
+    const item = this.dataAdapter.addItem(option);
 
     // Update results if dropdown is open
     if (this.resultsAdapter) {
       this.resultsAdapter.update();
+    }
+
+    if (item.selected && !item.disabled) {
+      this.dataAdapter.select(item);
     }
 
     return this;
@@ -6104,14 +7089,16 @@ class VanillaSmartSelect extends EventEmitter {
       return this;
     }
 
-    // Get current data
-    let currentData = this.dataAdapter.query({ term: "" });
+    // A removed item cannot stay selected
+    const selected = this.dataAdapter
+      .current()
+      .find((item) => String(item.id) === String(id));
+    if (selected) {
+      // The item is going away, so this is not open to cancellation
+      this.dataAdapter.unselect(selected, true);
+    }
 
-    // Remove item recursively (supports groups)
-    currentData = this._removeItemById(currentData, id);
-
-    // Update data
-    this.dataAdapter.setData(currentData);
+    this.dataAdapter.removeItem(id);
 
     // Update results if dropdown is open
     if (this.resultsAdapter) {
@@ -6146,30 +7133,6 @@ class VanillaSmartSelect extends EventEmitter {
     }
 
     return null;
-  }
-
-  /**
-   * Helper: Remove item by ID recursively (supports groups)
-   * @param {Array} items - Items array
-   * @param {string|number} id - Item ID to remove
-   * @returns {Array} Filtered items
-   * @private
-   */
-  _removeItemById(items, id) {
-    return items.filter((item) => {
-      // Remove if matches ID. Coerce both sides to string for consistency
-      // with _findItemById and to avoid loose-equality edge cases.
-      if (String(item.id) === String(id)) {
-        return false;
-      }
-
-      // Filter children (groups)
-      if (item.children && Array.isArray(item.children)) {
-        item.children = this._removeItemById(item.children, id);
-      }
-
-      return true;
-    });
   }
 
   /**
@@ -6216,16 +7179,19 @@ class VanillaSmartSelect extends EventEmitter {
 
   /**
    * Update the language dynamically
-   * @param {Object} language - Language object (use getLanguage('pt-BR') to get language object)
+   * @param {Object|string} language - Language object or locale code
    * @returns {VanillaSmartSelect} this for chaining
    * @example
-   * import { getLanguage } from './i18n/index.js';
-   * select.updateLanguage(getLanguage('pt-BR'));
+   * select.updateLanguage('pt-BR');
    */
   updateLanguage(language) {
+    if (typeof language === "string" && language) {
+      language = getLanguage(language);
+    }
+
     if (!language || typeof language !== "object") {
       console.warn(
-        'updateLanguage expects a language object. Use getLanguage("code") to get one.',
+        "updateLanguage expects a language object or a locale code such as 'pt-BR'.",
       );
       return this;
     }
@@ -6304,6 +7270,21 @@ class VanillaSmartSelect extends EventEmitter {
       this._invalidHandler = null;
     }
 
+    if (this._nativeChangeHandler) {
+      this.element.removeEventListener("change", this._nativeChangeHandler);
+      this._nativeChangeHandler = null;
+    }
+    if (this._form && this._formResetHandler) {
+      this._form.removeEventListener("reset", this._formResetHandler);
+    }
+    this._form = null;
+    this._formResetHandler = null;
+
+    if (this._madeElementMultiple) {
+      this.element.multiple = false;
+      this._madeElementMultiple = false;
+    }
+
     // Show original select
     this.element.style.display = "";
     this.element.removeAttribute("aria-hidden");
@@ -6323,55 +7304,6 @@ class VanillaSmartSelect extends EventEmitter {
 function vanillaSmartSelect(element, options) {
   return new VanillaSmartSelect(element, options);
 }
-
-/**
- * ARIA (Accessible Rich Internet Applications) constants
- * Used for proper accessibility implementation
- */
-
-const ARIA = {
-  // Roles
-  COMBOBOX: "combobox",
-  LISTBOX: "listbox",
-  OPTION: "option",
-  GROUP: "group",
-  PRESENTATION: "presentation",
-
-  // States and Properties
-  EXPANDED: "aria-expanded",
-  SELECTED: "aria-selected",
-  DISABLED: "aria-disabled",
-  ACTIVEDESCENDANT: "aria-activedescendant",
-  HIDDEN: "aria-hidden",
-
-  // Labels and Descriptions
-  LABEL: "aria-label",
-  LABELLEDBY: "aria-labelledby",
-  DESCRIBEDBY: "aria-describedby",
-
-  // Relationships
-  CONTROLS: "aria-controls",
-  OWNS: "aria-owns",
-
-  // Widget Attributes
-  HASPOPUP: "aria-haspopup",
-  AUTOCOMPLETE: "aria-autocomplete",
-  MULTISELECTABLE: "aria-multiselectable",
-
-  // Live Region Attributes
-  LIVE: "aria-live",
-  ATOMIC: "aria-atomic",
-  RELEVANT: "aria-relevant",
-  BUSY: "aria-busy",
-
-  // Values
-  TRUE: "true",
-  FALSE: "false",
-  POLITE: "polite",
-  ASSERTIVE: "assertive",
-  LIST: "list",
-  BOTH: "both",
-};
 
 /**
  * Function decorators and utilities
@@ -6550,11 +7482,32 @@ var decorators$1 = /*#__PURE__*/Object.freeze({
  * Vanilla-Smart-Select
  * Modern JavaScript dropdown enhancement library without jQuery dependencies
  *
- * @version 1.0.6
+ * @version 1.1.0
  * @author Ailton Occhi <ailton.occhi@hotmail.com>
  * @license MIT
  */
 
+
+// The browser build exposes only the class (window.VanillaSmartSelect),
+// so the named exports are also reachable from it:
+// VanillaSmartSelect.getLanguage('pt-BR'), VanillaSmartSelect.EVENTS, ...
+Object.assign(VanillaSmartSelect, {
+  vanillaSmartSelect,
+  EventEmitter,
+  Options,
+  EVENTS,
+  ARIA,
+  KEYS,
+  DEFAULTS,
+  dom: dom$1,
+  decorators: decorators$1,
+  removeDiacritics,
+  diacritics,
+  i18n,
+  getLanguage,
+  detectBrowserLanguage,
+  getAvailableLanguages,
+});
 
 // UMD build global assignment
 if (typeof window !== "undefined") {
@@ -6576,7 +7529,7 @@ exports.diacritics = diacritics;
 exports.dom = dom$1;
 exports.getAvailableLanguages = getAvailableLanguages;
 exports.getLanguage = getLanguage;
-exports.i18n = index$1;
+exports.i18n = i18n;
 exports.removeDiacritics = removeDiacritics;
 exports.vanillaSmartSelect = vanillaSmartSelect;
 //# sourceMappingURL=vanilla-smart-select.cjs.js.map

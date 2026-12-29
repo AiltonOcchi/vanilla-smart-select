@@ -2,7 +2,7 @@
  * Vanilla-Smart-Select
  * Modern JavaScript dropdown enhancement library without jQuery dependencies
  *
- * @version 1.0.6
+ * @version 1.1.0
  * @author Ailton Occhi <ailton.occhi@hotmail.com>
  * @license MIT
  */
@@ -31,6 +31,27 @@ import {
   detectBrowserLanguage,
   getAvailableLanguages,
 } from "./i18n/index.js";
+
+// The browser build exposes only the class (window.VanillaSmartSelect),
+// so the named exports are also reachable from it:
+// VanillaSmartSelect.getLanguage('pt-BR'), VanillaSmartSelect.EVENTS, ...
+Object.assign(VanillaSmartSelect, {
+  vanillaSmartSelect,
+  EventEmitter,
+  Options,
+  EVENTS,
+  ARIA,
+  KEYS,
+  DEFAULTS,
+  dom,
+  decorators,
+  removeDiacritics,
+  diacritics,
+  i18n,
+  getLanguage,
+  detectBrowserLanguage,
+  getAvailableLanguages,
+});
 
 // Export main class as default
 export default VanillaSmartSelect;

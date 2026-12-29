@@ -5,6 +5,15 @@
 
 import BaseAdapter from "./BaseAdapter.js";
 import { EVENTS } from "../constants/events.js";
+import { createElement, removeElement } from "../utils/dom.js";
+
+// Marks <option> elements the component added to the original select, so
+// they can be told apart from the integrator's own options.
+const GENERATED_ATTR = "data-vs-generated";
+// Holds a selected item that had no <option> (data, AJAX, tags).
+const GENERATED_ITEM = "item";
+// Empty option that lets a single select hold "nothing selected".
+const GENERATED_EMPTY = "empty";
 
 class DataAdapter extends BaseAdapter {
   constructor(instance, options) {
@@ -30,6 +39,13 @@ class DataAdapter extends BaseAdapter {
 
     // Load initial selection
     this.loadInitialSelection();
+    this._applySelectedFlags();
+
+    // Only touches the select when a selected item has no <option> yet, so
+    // a select whose options already hold the selection is left as it is.
+    if (this.selection.some((item) => !this._findOption(item.id))) {
+      this._syncElement();
+    }
   }
 
   /**
@@ -37,39 +53,38 @@ class DataAdapter extends BaseAdapter {
    */
   loadFromElement() {
     const data = [];
-    const options = this.$element.querySelectorAll("option");
-    const optgroups = this.$element.querySelectorAll("optgroup");
+    let groupIndex = 0;
 
-    // Process optgroups
-    optgroups.forEach((optgroup, index) => {
-      const group = {
-        id: `group-${index}-${optgroup.label}`,
-        text: optgroup.label,
-        children: [],
-      };
+    // Walk the children in document order, so options and optgroups show
+    // up in the list in the order they have in the HTML.
+    Array.from(this.$element.children).forEach((child) => {
+      if (child.tagName === "OPTGROUP") {
+        const group = {
+          id: `group-${groupIndex}-${child.label}`,
+          text: child.label,
+          children: [],
+        };
+        groupIndex++;
 
-      const groupOptions = optgroup.querySelectorAll("option");
-      groupOptions.forEach((option) => {
-        const normalized = this._normalizeOption(option);
-        // Skip empty placeholder options
-        if (!this._isPlaceholder(normalized)) {
-          group.children.push(normalized);
+        child.querySelectorAll("option").forEach((option) => {
+          const normalized = this._normalizeOption(option);
+          // Skip empty placeholder options
+          if (!this._isPlaceholder(normalized)) {
+            group.children.push(normalized);
+          }
+        });
+
+        // Only add group if it has children
+        if (group.children.length > 0) {
+          data.push(group);
         }
-      });
-
-      // Only add group if it has children
-      if (group.children.length > 0) {
-        data.push(group);
-      }
-    });
-
-    // Process standalone options (not in optgroups)
-    options.forEach((option) => {
-      if (
-        !option.parentElement ||
-        option.parentElement.tagName !== "OPTGROUP"
+      } else if (
+        child.tagName === "OPTION" &&
+        !child.hasAttribute(GENERATED_ATTR)
       ) {
-        const normalized = this._normalizeOption(option);
+        // Options the component generated hold a selection; they are not
+        // part of the integrator's list.
+        const normalized = this._normalizeOption(child);
         // Skip empty placeholder options
         if (!this._isPlaceholder(normalized)) {
           data.push(normalized);
@@ -92,10 +107,16 @@ class DataAdapter extends BaseAdapter {
     const id =
       value !== "" && value != null ? value : value === "" ? "" : option.text;
 
+    // option.disabled only reflects the option's own attribute; an option
+    // inside <optgroup disabled> is disabled as well.
+    const group = option.parentElement;
+    const inDisabledGroup =
+      !!group && group.tagName === "OPTGROUP" && group.disabled;
+
     return {
       id: id,
       text: option.text,
-      disabled: option.disabled,
+      disabled: option.disabled || inDisabledGroup,
       selected: option.selected,
       element: option,
       _isEmptyValue: value === "", // Mark for placeholder detection
@@ -124,10 +145,184 @@ class DataAdapter extends BaseAdapter {
    * Load initial selection from element
    */
   loadInitialSelection() {
+    const previous = this.selection;
     const selectedOptions = this.$element.querySelectorAll("option:checked");
-    this.selection = Array.from(selectedOptions).map((opt) =>
-      this._normalizeOption(opt),
+    this.selection = Array.from(selectedOptions)
+      .map((opt) => this._normalizeOption(opt))
+      // An empty-value option is the native way to say "nothing selected"
+      .filter((item) => !this._isPlaceholder(item))
+      // Prefer the known item (keeps its id type and custom fields): from
+      // the data, or one already selected (AJAX results, tags)
+      .map(
+        (item) =>
+          this._findItem(item.id) ||
+          previous.find((known) => String(known.id) === String(item.id)) ||
+          item,
+      );
+  }
+
+  /**
+   * Whether the selection is what the select currently holds
+   * @returns {boolean} True when they match
+   */
+  matchesElement() {
+    const checked = Array.from(this.$element.querySelectorAll("option:checked"))
+      .map((option) => option.value)
+      .filter((value) => value !== "");
+    const selected = this.selection.map((item) => String(item.id));
+
+    return (
+      checked.length === selected.length &&
+      checked.every((value) => selected.includes(value))
     );
+  }
+
+  /**
+   * Re-read the selection from the select. Fires no event.
+   */
+  refreshSelection() {
+    this.loadInitialSelection();
+    this._syncElement();
+  }
+
+  /**
+   * Re-read options and selection from the select. Fires no event.
+   * @param {boolean} [afterReset] - The form was reset: go back to the
+   *   initial state
+   */
+  refresh(afterReset = false) {
+    if (afterReset) {
+      // Generated options are never part of the initial state. With them
+      // gone the browser settles on what a plain select shows after reset.
+      Array.from(this.$element.options).forEach((option) => {
+        if (option.hasAttribute(GENERATED_ATTR)) {
+          removeElement(option);
+        }
+      });
+    }
+
+    if (!Array.isArray(this.options.get("data"))) {
+      // Items added with addOption() have no <option> to be re-read from
+      const added = this.data.filter((item) =>
+        item.children
+          ? item.children.every((child) => !child.element)
+          : !item.element,
+      );
+      this.loadFromElement();
+      this.data = this.data.concat(added);
+    }
+
+    this.loadInitialSelection();
+    if (afterReset) {
+      this._applySelectedFlags();
+    }
+    this._syncElement();
+  }
+
+  /**
+   * Select the data items flagged with `selected: true` that the select
+   * does not already hold. Silent: this is initial state, not a change.
+   * @private
+   */
+  _applySelectedFlags() {
+    if (!Array.isArray(this.options.get("data"))) {
+      return;
+    }
+
+    const isMultiple = this.options.get("multiple");
+    const flagged = [];
+    const collect = (items) => {
+      items.forEach((item) => {
+        if (item.children) {
+          collect(item.children);
+        } else if (item.selected && !item.disabled) {
+          flagged.push(item);
+        }
+      });
+    };
+    collect(this.data);
+
+    if (flagged.length === 0) {
+      return;
+    }
+
+    if (!isMultiple) {
+      // As in HTML, the last option marked as selected wins
+      this.selection = [flagged[flagged.length - 1]];
+      return;
+    }
+
+    flagged.forEach((item) => {
+      if (!this.isSelected(item.id)) {
+        this.selection.push(item);
+      }
+    });
+  }
+
+  /**
+   * Find a data item by id (searches inside groups)
+   * @param {string|number} id - Item id
+   * @param {Array} [items] - Items to search
+   * @returns {Object|null} The item, or null
+   * @private
+   */
+  _findItem(id, items = this.data) {
+    for (const item of items) {
+      if (item.children) {
+        const found = this._findItem(id, item.children);
+        if (found) {
+          return found;
+        }
+      } else if (String(item.id) === String(id)) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Whether an item is part of the current selection
+   * @param {string|number} id - Item id
+   * @returns {boolean} True when selected
+   */
+  isSelected(id) {
+    return this.selection.some((item) => String(item.id) === String(id));
+  }
+
+  /**
+   * Add an item to the data without replacing the array handed out by
+   * query()
+   * @param {Object} item - Item data
+   * @returns {Object} The normalized item
+   */
+  addItem(item) {
+    const normalized = this._normalizeItem(item);
+    this.data = [...this.data, normalized];
+    this.emit(EVENTS.DATA_LOADED, { data: this.data });
+    return normalized;
+  }
+
+  /**
+   * Remove an item from the data and its <option> from the select
+   * @param {string|number} id - Item id
+   */
+  removeItem(id) {
+    const item = this._findItem(id);
+    const prune = (items) =>
+      items
+        .filter((entry) => entry.children || String(entry.id) !== String(id))
+        .map((entry) =>
+          entry.children
+            ? { ...entry, children: prune(entry.children) }
+            : entry,
+        );
+
+    this.data = prune(this.data);
+    this.emit(EVENTS.DATA_LOADED, { data: this.data });
+
+    if (item && item.element && item.element.parentNode) {
+      removeElement(item.element);
+    }
   }
 
   /**
@@ -149,7 +344,10 @@ class DataAdapter extends BaseAdapter {
     const normalized = {
       ...item, // Keep all custom properties (flag, code, emoji, avatar, etc.)
       id: item.id !== undefined ? item.id : item.text,
-      text: item.text || "",
+      // Always a string, so rendering and search can rely on it. The id
+      // fallback above keeps the original value.
+      text:
+        item.text === undefined || item.text === null ? "" : String(item.text),
       disabled: item.disabled || false,
       selected: item.selected || false,
     };
@@ -197,6 +395,9 @@ class DataAdapter extends BaseAdapter {
     const isMultiple = this.options.get("multiple");
 
     if (!isMultiple) {
+      if (!this._confirm(EVENTS.SELECTING, data)) {
+        return false;
+      }
       // Single select - clear previous selection
       this.selection = [data];
     } else {
@@ -230,6 +431,10 @@ class DataAdapter extends BaseAdapter {
           return false; // Selection failed - limit reached
         }
 
+        if (!this._confirm(EVENTS.SELECTING, data)) {
+          return false;
+        }
+
         this.selection.push(data);
       } else {
         // Item already selected
@@ -250,10 +455,36 @@ class DataAdapter extends BaseAdapter {
   }
 
   /**
+   * Announce an action that listeners may cancel with preventDefault()
+   * @param {string} eventName - Event name
+   * @param {Object} data - Item the action applies to
+   * @returns {boolean} False when a listener cancelled it
+   * @private
+   */
+  _confirm(eventName, data) {
+    const allowed = this.trigger(
+      this.$element,
+      eventName,
+      { data },
+      { cancelable: true },
+    );
+    if (allowed) {
+      this.emit(eventName, { data });
+    }
+    return allowed;
+  }
+
+  /**
    * Unselect an item
    * @param {Object} data - Item to unselect
+   * @param {boolean} [force] - Skip the cancelable vs:unselecting event
+   * @returns {boolean} False when a listener cancelled it
    */
-  unselect(data) {
+  unselect(data, force = false) {
+    if (!force && !this._confirm(EVENTS.UNSELECTING, data)) {
+      return false;
+    }
+
     this.selection = this.selection.filter((item) => item.id !== data.id);
 
     // Update element
@@ -264,6 +495,8 @@ class DataAdapter extends BaseAdapter {
     this.emit(EVENTS.CHANGE, { value: this.getValue() });
     this.trigger(this.$element, EVENTS.UNSELECT, { data });
     this.trigger(this.$element, EVENTS.CHANGE, { value: this.getValue() });
+
+    return true;
   }
 
   /**
@@ -296,28 +529,119 @@ class DataAdapter extends BaseAdapter {
    * @private
    */
   _updateElement() {
-    const options = this.$element.querySelectorAll("option");
-    // Coerce both sides to string: option.value is always a string, but
-    // selection ids may be numbers (e.g. when data is provided as
-    // [{id: 1, ...}]). The previous `option.value || option.text` fallback
-    // was dead code: HTMLOptionElement.value already falls back to the text
-    // per the HTML spec, and explicit value="" options are filtered out as
-    // placeholders by _normalizeOption before reaching the selection.
+    this._syncElement();
+
+    // Trigger native change event. The flag lets the instance tell this
+    // event from one fired by code outside the component.
+    const event = new Event("change", { bubbles: true });
+    this._dispatchingChange = true;
+    try {
+      this.$element.dispatchEvent(event);
+    } finally {
+      this._dispatchingChange = false;
+    }
+  }
+
+  /**
+   * Find the <option> that holds a value
+   * @param {string|number} id - Item id
+   * @returns {HTMLOptionElement|null} The option, or null
+   * @private
+   */
+  _findOption(id) {
+    const value = String(id);
+    return (
+      Array.from(this.$element.options).find(
+        (option) => option.value === value,
+      ) || null
+    );
+  }
+
+  /**
+   * Make the original select hold the current selection, so forms submit
+   * it and HTML5 validation sees it. Fires no event.
+   *
+   * Selected items without an <option> (data, AJAX, tags) get one, flagged
+   * with data-vs-generated and removed again once unselected. The
+   * integrator's own options are never added, removed or reordered.
+   * @private
+   */
+  _syncElement() {
+    const element = this.$element;
+    const isMultiple = this.options.get("multiple");
+    // Coerce to string: option.value is always a string, but selection ids
+    // may be numbers (e.g. when data is provided as [{id: 1, ...}]).
     const selectedIds = this.selection.map((item) => String(item.id));
 
-    options.forEach((option) => {
-      option.selected = selectedIds.includes(option.value);
+    this.selection.forEach((item) => {
+      if (!this._findOption(item.id)) {
+        element.appendChild(
+          createElement(
+            "option",
+            { value: String(item.id), [GENERATED_ATTR]: GENERATED_ITEM },
+            String(item.text),
+          ),
+        );
+      }
     });
 
-    // Trigger native change event
-    const event = new Event("change", { bubbles: true });
-    this.$element.dispatchEvent(event);
+    Array.from(element.options).forEach((option) => {
+      if (
+        option.getAttribute(GENERATED_ATTR) === GENERATED_ITEM &&
+        !selectedIds.includes(option.value)
+      ) {
+        removeElement(option);
+      }
+    });
+
+    // A single select always has one option selected. To hold "nothing
+    // selected" it needs an empty one; without it the browser falls back
+    // to the first option and the form submits a value nobody chose.
+    let emptyOption = null;
+    if (!isMultiple) {
+      emptyOption = this._findOption("");
+      if (selectedIds.length === 0) {
+        if (!emptyOption && element.options.length > 0) {
+          emptyOption = createElement("option", {
+            value: "",
+            [GENERATED_ATTR]: GENERATED_EMPTY,
+          });
+          element.insertBefore(emptyOption, element.firstChild);
+        }
+      } else {
+        this._removeGeneratedEmptyOption();
+        emptyOption = null;
+      }
+    }
+
+    Array.from(element.options).forEach((option) => {
+      option.selected =
+        selectedIds.length === 0 && emptyOption
+          ? option === emptyOption
+          : selectedIds.includes(option.value);
+    });
+  }
+
+  /**
+   * Remove the empty option added by _syncElement, if any
+   * @private
+   */
+  _removeGeneratedEmptyOption() {
+    Array.from(this.$element.options).forEach((option) => {
+      if (option.getAttribute(GENERATED_ATTR) === GENERATED_EMPTY) {
+        removeElement(option);
+      }
+    });
   }
 
   /**
    * Destroy the adapter
    */
   destroy() {
+    // Options that hold a selected item stay, so the select keeps its
+    // value. The empty helper option goes: it was never the integrator's.
+    this._removeGeneratedEmptyOption();
+
     this.data = [];
     this.selection = [];
   }

@@ -55,6 +55,12 @@ export function getLanguage(locale) {
  * @returns {string} Language code
  */
 export function detectBrowserLanguage() {
+  // No navigator outside the browser (e.g. the package being imported
+  // during server-side rendering)
+  if (typeof navigator === "undefined" || !navigator) {
+    return "en";
+  }
+
   // Try navigator.language first (most specific)
   if (navigator.language && LANGUAGES[navigator.language]) {
     return navigator.language;
