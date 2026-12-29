@@ -365,7 +365,7 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Resolvido:** commit `026bdda` (lote 5). O laço de navegação é limitado ao número de itens. Regressão em [disabled-items.test.js](__tests__/disabled-items.test.js).
 
-#### 26. Debounce da busca local: Enter rápido seleciona item errado; Esc rápido deixa filtro fantasma
+#### 26. ✅ Debounce da busca local: Enter rápido seleciona item errado; Esc rápido deixa filtro fantasma
 
 [src/adapters/DropdownAdapter.js:116-134](src/adapters/DropdownAdapter.js#L116-L134): `searchDelay` (default 250 ms) é aplicado também à busca local, e o debounce nunca é cancelado nem antecipado.
 
@@ -376,6 +376,8 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 **Sugestão:** antecipar (flush) a busca pendente antes de tratar Enter e cancelar o debounce no `close()` e no `destroy()`. Não exige mudar o default de `searchDelay`.
 
 **Compat:** patch.
+
+**Resolvido:** commit `742b4d9` (lote 6). Enter antecipa a busca pendente (`debounce().flush()`); `close()`, `destroy()` e a seleção em multi-select a cancelam. Em AJAX, Enter com busca pendente envia a requisição e não seleciona. O default de `searchDelay` não mudou. Regressão em [search-debounce.test.js](__tests__/search-debounce.test.js). **Resíduo:** em AJAX, Enter com a requisição já enviada e ainda sem resposta continua selecionando o destaque da busca anterior; tratar no lote 7.
 
 #### 27. Paginação AJAX se perde ao reabrir ou selecionar
 
@@ -495,7 +497,7 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Compat:** patch.
 
-#### 37. `text` numérico renderiza linha em branco e quebra a busca
+#### 37. ✅ `text` numérico renderiza linha em branco e quebra a busca
 
 [src/adapters/DataAdapter.js:152](src/adapters/DataAdapter.js#L152) preserva o tipo; `createElement` ([src/utils/dom.js:35](src/utils/dom.js#L35)) só aceita filho string; [src/managers/SearchManager.js:50](src/managers/SearchManager.js#L50) chama `.toLowerCase()`.
 
@@ -504,6 +506,8 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 **Sugestão:** normalizar `text` para string em `_normalizeItem` (DataAdapter e AjaxAdapter).
 
 **Compat:** patch.
+
+**Resolvido:** commit `32882e3` (lote 6). `text` é normalizado para string em `DataAdapter` e `AjaxAdapter` (`0` passa a ser `"0"`; ausente ou `null` vira `""`); o fallback de `id` mantém o valor original. Regressão em [numeric-text.test.js](__tests__/numeric-text.test.js).
 
 #### 38. `multiple: true` em `<select>` sem atributo `multiple`
 
@@ -660,7 +664,7 @@ Encontrado ao escrever os testes do lote 4. [src/styles/vanilla-smart-select.css
 |---|---|---|---|
 | 4 ✅ | Rede de segurança: testes de caracterização do que funciona hoje e um teste que carrega os builds de `dist/`. Nenhuma mudança em `src/`. Ver "Lote 4" abaixo. | — | — |
 | 5 ✅ | Críticos isolados (branch `fix/disabled-and-keyboard-loop`) | 25, 28, 29, 39 | 1.0.7 |
-| 6 | Busca | 26, 37 | 1.0.7 |
+| 6 ✅ | Busca (branch `fix/search-debounce`) | 26, 37 | 1.0.7 |
 | 7 | AJAX | 27, 36, 50 (+ item 8 da 1ª rodada) | 1.0.7 |
 | 8 | Sincronização do `<select>` nativo | 24, 30, 31, 32, 38, 47 (+ itens 9 e 10 da 1ª rodada) | 1.1.0 |
 | 9 | Sincronização externa e acessibilidade | 33, 34, 35 | 1.1.0 |

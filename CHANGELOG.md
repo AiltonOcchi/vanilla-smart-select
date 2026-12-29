@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The item highlighted when the list is (re)rendered is now the first enabled one in display order. Previously, with a group listed before standalone options, a disabled item could be highlighted instead.
 - A `<select disabled>` is now rendered as disabled from the start (`vs-container--disabled`, `aria-disabled="true"`, not focusable) instead of only after `disable()` is called, and the "✕" buttons that remove a choice or clear the selection no longer work while it is disabled.
 - The `disabled: true` option now actually disables the component and the underlying `<select>`. Before, it was only honored when the `<select>` itself had the `disabled` attribute.
+- Typing in the search box and pressing <kbd>Enter</kbd> before the search delay elapsed (250 ms by default) selected the item that was highlighted *before* typing. <kbd>Enter</kbd> now runs the pending search first and selects its first match. With AJAX, where results arrive later, it sends the request right away and selects nothing.
+- Closing the dropdown (<kbd>Esc</kbd>, <kbd>Tab</kbd>, `close()`) or selecting an item in a multiple select while a search was still waiting for the delay no longer leaves the list filtered by a term that is no longer in the search box.
+- Items whose `text` is a number (e.g. `{ id: 1, text: 2024 }`) are now rendered and searchable. Previously they showed up as empty rows and searching logged a `TypeError`. `text` is always exposed as a string in the item objects.
 
 ## [1.0.6] - 2026-08-15
 
