@@ -755,7 +755,25 @@ Como usar nos próximos lotes:
 - Comportamentos que são bugs registrados aqui **não** foram fixados; o cabeçalho de cada arquivo lista o que ficou de fora e por quê. Se uma correção fizer um desses testes falhar, é regressão, não mudança esperada.
 - `dist-builds.test.js` testa o último build commitado, não o `src/`. Rodar `npm run build` antes quando a mudança precisar aparecer ali.
 
-**Decisões pendentes**
+**Decisões tomadas (2026-12-29)**
+
+O usuário aprovou as recomendações abaixo com uma condição que prevalece sobre todas: **não quebrar nada que funcione para quem atualizar a biblioteca**. Onde a recomendação original conflitava com essa condição, ela foi ajustada (marcado como "ajustado").
+
+| Decisão | Escolha |
+|---|---|
+| D1 | A, ajustado: a lib cria `<option>` no `<select>` apenas para os itens **selecionados** que não têm option (em `data`, AJAX e tags). Criar para todos os itens de `data` faria um select simples enviar o primeiro item sem o usuário ter escolhido nada. |
+| D2 | A: `clear()` emite `vs:change` quando havia seleção. |
+| D3 | A, ajustado: a option vazia é criada só quando um select simples fica sem seleção e não tem option vazia, e removida quando volta a ter seleção e no `destroy()`. Nada é inserido no init. |
+| D4 | A: `multiple: true` define `element.multiple = true`; o `destroy()` restaura. |
+| D5 | Implementar `onChange`/`onSelect`/`onUnselect`, `vs:query`/`vs:results` como eventos DOM, `vs:selecting`/`vs:unselecting`, `dropdownCssClass` e `dropdownParent`; documentar `onInit`; retirar `dropdownAutoWidth` e `debug` da documentação (continuam em `defaults.js`). |
+| D6 | Tudo é entregue em branches empilhadas; a divisão em releases fica para o momento de publicar. |
+| D7 | A: `"./dist/*": "./dist/*"` no `exports`. |
+| D8 | A, ajustado: só atualizar o tamanho anunciado. Trocar a tabela de diacríticos por `normalize('NFD')` exigiria encolher o export público `diacritics`; registrado em "Pendências para v2.0". |
+| D9 | B: option `value=""` selecionada deixa de contar como seleção; sem a opção `placeholder`, o texto dela é usado como placeholder (só em select simples). |
+| D10 | A + C: named exports também como propriedades estáticas da classe; `language` aceita o código do idioma como string. |
+| D11 | A + B + C: método público `refresh()`; a lib reage a `reset` do formulário e ao `change` nativo que não foi disparado por ela. |
+
+**Decisões pendentes (texto original, mantido para referência)**
 
 - **D1 (itens 24, 32):** a lib passa a criar `<option>` no `<select>` para itens de `data`, AJAX e tags? É o que resolve o envio do formulário, mas muda o DOM que o integrador enxerga.
 - **D2 (item 31):** `clear()` passa a emitir `vs:change`? Listeners existentes passam a ser chamados em mais um caso.
