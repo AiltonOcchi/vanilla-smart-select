@@ -7,8 +7,10 @@
   "module": "dist/vanilla-smart-select.esm.js",
   "browser": "dist/vanilla-smart-select.js",
   "style": "dist/vanilla-smart-select.css",
+  "types": "types/index.d.ts",
   "exports": {
     ".": {
+      "types": "./types/index.d.ts",
       "import": "./dist/vanilla-smart-select.esm.js",
       "require": "./dist/vanilla-smart-select.cjs.js",
       "browser": "./dist/vanilla-smart-select.js",
@@ -19,6 +21,7 @@
   },
   "files": [
     "dist",
+    "types/index.d.ts",
     "CHANGELOG.md"
   ],
   "scripts": {
@@ -26,7 +29,9 @@
     "dev": "rollup -c -w",
     "test": "jest",
     "test:watch": "jest --watch",
-    "lint": "eslint src __tests__",
+    "test:types": "tsc -p types",
+    "test:browser": "playwright test",
+    "lint": "eslint src __tests__ e2e",
     "format": "prettier --write \"src/**/*.js\"",
     "serve": "http-server -p 8080",
     "prepublishOnly": "npm run build"
@@ -61,6 +66,7 @@
     "@babel/core": "^7.23.0",
     "@babel/preset-env": "^7.23.0",
     "@eslint/js": "^9.39.4",
+    "@playwright/test": "^1.66.1",
     "@rollup/plugin-babel": "^6.0.4",
     "@rollup/plugin-commonjs": "^25.0.7",
     "@rollup/plugin-node-resolve": "^15.2.3",
@@ -74,7 +80,8 @@
     "postcss": "^8.4.31",
     "prettier": "^3.0.3",
     "rollup": "^4.1.4",
-    "rollup-plugin-postcss": "^4.0.2"
+    "rollup-plugin-postcss": "^4.0.2",
+    "typescript": "^7.1.2"
   },
   "browserslist": [
     "last 2 versions",

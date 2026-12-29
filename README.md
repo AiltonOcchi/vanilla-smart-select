@@ -4,6 +4,7 @@
 
 Modern, complete, lightweight, and powerful dropdown enhancement library written in pure vanilla JavaScript - **no jQuery required**.
 
+[![CI](https://github.com/AiltonOcchi/vanilla-smart-select/actions/workflows/ci.yml/badge.svg)](https://github.com/AiltonOcchi/vanilla-smart-select/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/vanilla-smart-select.svg)](https://www.npmjs.com/package/vanilla-smart-select)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Bundle Size](https://img.shields.io/bundlephobia/minzip/vanilla-smart-select)](https://bundlephobia.com/package/vanilla-smart-select)
@@ -101,6 +102,19 @@ yarn add vanilla-smart-select
 ```javascript
 import VanillaSmartSelect from 'vanilla-smart-select';
 import 'vanilla-smart-select/style.css';
+```
+
+### TypeScript
+Type definitions are included; no `@types` package is needed.
+```typescript
+import VanillaSmartSelect, { type VanillaSmartSelectOptions } from 'vanilla-smart-select';
+
+const options: VanillaSmartSelectOptions = { placeholder: 'Pick one', allowClear: true };
+const select = new VanillaSmartSelect('#my-select', options);
+
+document.querySelector('#my-select')!.addEventListener('vs:change', (event) => {
+  console.log(event.detail.value); // string | string[] | null
+});
 ```
 
 ---
@@ -871,7 +885,6 @@ Ideas being considered for future versions:
 - Virtual scrolling for 10k+ items
 - Drag & drop to reorder selections
 - Advanced theming system
-- TypeScript definitions
 - Plugin/Extension API
 
 Suggestions? [Open a discussion](https://github.com/AiltonOcchi/vanilla-smart-select/discussions)!

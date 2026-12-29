@@ -109,11 +109,20 @@ describe('D7 — package exports', () => {
 
   test('upgrade safety: the existing entries are unchanged', () => {
     expect(pkg.exports['.']).toEqual({
+      // Added with the type definitions; must come first to be picked up
+      types: './types/index.d.ts',
       import: './dist/vanilla-smart-select.esm.js',
       require: './dist/vanilla-smart-select.cjs.js',
       browser: './dist/vanilla-smart-select.js',
       default: './dist/vanilla-smart-select.js'
     });
     expect(pkg.exports['./style.css']).toBe('./dist/vanilla-smart-select.css');
+  });
+
+  test('the type definitions are published and declared', () => {
+    expect(pkg.types).toBe('types/index.d.ts');
+    expect(Object.keys(pkg.exports['.'])[0]).toBe('types');
+    expect(pkg.files).toContain('types/index.d.ts');
+    expect(fs.existsSync(path.resolve(__dirname, '..', pkg.types))).toBe(true);
   });
 });

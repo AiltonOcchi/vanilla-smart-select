@@ -70,6 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Browser build (`<script>` tag): the named exports are now reachable from the global class, e.g. `VanillaSmartSelect.getLanguage('pt-BR')`, `VanillaSmartSelect.EVENTS`, `VanillaSmartSelect.i18n`. Before, only the class itself was exposed and there was no way to pick a language manually.
 - The `language` option and `updateLanguage()` accept a locale code (`language: 'pt-BR'`) in addition to a language object.
 - `package.json` exports `./dist/*`, so `import 'vanilla-smart-select/dist/vanilla-smart-select.min.css'` (the path older versions of the README instructed) resolves again. `vanilla-smart-select/style.css` remains the recommended path.
+- TypeScript definitions (`types/index.d.ts`), declared through `types` in `package.json`. They cover the class, the options, the item shapes, the constants, the i18n helpers and the `vs:*` DOM events (so `event.detail` is typed in `addEventListener`). No `@types` package is needed.
 
 ## [1.0.6] - 2026-08-15
 
