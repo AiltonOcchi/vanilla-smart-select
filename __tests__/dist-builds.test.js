@@ -5,8 +5,10 @@
  * tests describe the last build, not the current src/. Run the build first
  * when a change in src/ should be reflected here.
  *
- * Left out on purpose: named exports on the UMD global (REVIEW.md item 40),
- * which do not work today and are expected to change.
+ * Left out on purpose: named exports on the UMD global (REVIEW.md item 40).
+ * They are static properties of the class since the build that follows
+ * 1.0.6; packaging.test.js covers them at the source level. Add them here
+ * once dist/ is rebuilt for the release.
  */
 
 import fs from 'fs';

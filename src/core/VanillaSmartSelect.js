@@ -8,6 +8,7 @@ import Options from "./Options.js";
 import { EVENTS } from "../constants/events.js";
 import { ARIA } from "../constants/aria.js";
 import { querySelector } from "../utils/dom.js";
+import { getLanguage } from "../i18n/index.js";
 import DataAdapter from "../adapters/DataAdapter.js";
 import AjaxAdapter from "../adapters/AjaxAdapter.js";
 import SelectionAdapter from "../adapters/SelectionAdapter.js";
@@ -99,6 +100,12 @@ class VanillaSmartSelect extends EventEmitter {
     // Check if already initialized
     if (this._isInitialized) {
       return;
+    }
+
+    // The language may be given as a locale code ('pt-BR')
+    const language = this.options.get("language");
+    if (typeof language === "string") {
+      this.options.set("language", getLanguage(language));
     }
 
     // Apply disabled state from the element or from the option
@@ -925,16 +932,19 @@ class VanillaSmartSelect extends EventEmitter {
 
   /**
    * Update the language dynamically
-   * @param {Object} language - Language object (use getLanguage('pt-BR') to get language object)
+   * @param {Object|string} language - Language object or locale code
    * @returns {VanillaSmartSelect} this for chaining
    * @example
-   * import { getLanguage } from './i18n/index.js';
-   * select.updateLanguage(getLanguage('pt-BR'));
+   * select.updateLanguage('pt-BR');
    */
   updateLanguage(language) {
+    if (typeof language === "string" && language) {
+      language = getLanguage(language);
+    }
+
     if (!language || typeof language !== "object") {
       console.warn(
-        'updateLanguage expects a language object. Use getLanguage("code") to get one.',
+        "updateLanguage expects a language object or a locale code such as 'pt-BR'.",
       );
       return this;
     }

@@ -14,7 +14,8 @@
       "browser": "./dist/vanilla-smart-select.js",
       "default": "./dist/vanilla-smart-select.js"
     },
-    "./style.css": "./dist/vanilla-smart-select.css"
+    "./style.css": "./dist/vanilla-smart-select.css",
+    "./dist/*": "./dist/*"
   },
   "files": [
     "dist",

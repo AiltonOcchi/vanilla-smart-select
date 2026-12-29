@@ -557,7 +557,7 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 ### 📦 Empacotamento e documentação
 
-#### 40. Build UMD perde os named exports
+#### 40. ✅ Build UMD perde os named exports
 
 [src/index.js:65-68](src/index.js#L65-L68) atribui `window.VanillaSmartSelect = classe` dentro do bundle, sobrescrevendo o objeto de exports que o wrapper UMD acabou de criar.
 
@@ -566,6 +566,8 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 **Sugestão:** manter a classe como global (é o contrato atual) e pendurar os named exports nela como propriedades estáticas; mover a atribuição para `index.browser.js`.
 
 **Compat:** minor.
+
+**Resolvido:** decisão D10, na branch `feat/packaging-and-docs`. Os named exports ficam também como propriedades estáticas da classe (`VanillaSmartSelect.getLanguage`, `.EVENTS`, `.KEYS`, `.i18n` etc.), atribuídas em `src/index.js`; conferido no `dist/vanilla-smart-select.min.js` gerado. A opção `language` e `updateLanguage()` aceitam também o código do locale (`'pt-BR'`). Testes em [__tests__/packaging.test.js](__tests__/packaging.test.js).
 
 #### 41. ✅ README manda importar um subpath que não existe
 
