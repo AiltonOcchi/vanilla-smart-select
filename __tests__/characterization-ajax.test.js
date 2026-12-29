@@ -20,32 +20,9 @@ import {
   resultById,
   typeSearch,
   recordEvents,
-  flushPromises
+  flushPromises,
+  manualTransport
 } from './helpers.js';
-
-/**
- * A transport whose requests are resolved by the test. Each request is an
- * abortable promise, as the default fetch transport returns.
- */
-function manualTransport() {
-  const requests = [];
-  const transport = (params) => {
-    const request = { params, aborted: false };
-    const promise = new Promise((resolve, reject) => {
-      request.resolve = resolve;
-      request.reject = reject;
-    });
-    promise.abort = () => {
-      request.aborted = true;
-      const error = new Error('aborted');
-      error.name = 'AbortError';
-      request.reject(error);
-    };
-    requests.push(request);
-    return promise;
-  };
-  return { transport, requests };
-}
 
 const page = (prefix, more = false) => ({
   results: [

@@ -148,3 +148,31 @@ export async function flushPromises() {
     await Promise.resolve();
   }
 }
+
+/**
+ * An AJAX transport whose requests are settled by the test. Each request is
+ * an abortable promise, like the one the default fetch transport returns.
+ * Pass { abortable: false } for a transport that returns a plain promise.
+ * @returns {{transport: Function, requests: Array}} Transport and its requests
+ */
+export function manualTransport({ abortable = true } = {}) {
+  const requests = [];
+  const transport = (params) => {
+    const request = { params, aborted: false };
+    const promise = new Promise((resolve, reject) => {
+      request.resolve = resolve;
+      request.reject = reject;
+    });
+    if (abortable) {
+      promise.abort = () => {
+        request.aborted = true;
+        const error = new Error('aborted');
+        error.name = 'AbortError';
+        request.reject(error);
+      };
+    }
+    requests.push(request);
+    return promise;
+  };
+  return { transport, requests };
+}

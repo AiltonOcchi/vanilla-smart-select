@@ -41,7 +41,9 @@ class AjaxAdapter extends BaseAdapter {
    * @param {Object} params - Query parameters
    * @param {string} params.term - Search term
    * @param {number} params.page - Page number (for pagination)
-   * @returns {Promise<Object>} Results with data and pagination info
+   * @returns {Promise<Object>} Results with data and pagination info. The
+   *   promise never rejects: a failed request resolves with empty results
+   *   and `failed: true`, an aborted one with `aborted: true`.
    */
   query(params = {}) {
     const { term = "", page = 1 } = params;
@@ -52,10 +54,10 @@ class AjaxAdapter extends BaseAdapter {
       return Promise.resolve(this.cache.get(cacheKey));
     }
 
-    // Cancel previous request if exists
-    if (this.currentRequest) {
-      this.currentRequest.abort();
-    }
+    // Cancel previous request if exists. A custom transport may return a
+    // plain promise with no abort(); its late response is then discarded
+    // by the caller instead.
+    this._abortCurrentRequest();
 
     // Emit loading event
     this.emit(EVENTS.AJAX_LOADING, { params });
@@ -73,7 +75,7 @@ class AjaxAdapter extends BaseAdapter {
 
     return request
       .then((response) => {
-        this.currentRequest = null;
+        this._releaseRequest(request);
 
         // Process results using custom function
         const processedResults = this.ajaxConfig.processResults(
@@ -104,17 +106,49 @@ class AjaxAdapter extends BaseAdapter {
         return normalizedResults;
       })
       .catch((error) => {
-        this.currentRequest = null;
+        this._releaseRequest(request);
 
         // Only emit error if it's not an abort
-        if (error.name !== "AbortError") {
+        const aborted = !!error && error.name === "AbortError";
+        if (!aborted) {
           this.emit(EVENTS.AJAX_ERROR, { error, params });
           this.trigger(this.$element, EVENTS.AJAX_ERROR, { error, params });
         }
 
-        // Return empty results on error
-        return { results: [], pagination: { more: false } };
+        // Return empty results on error, flagged so the caller can tell a
+        // failure from a successful empty response
+        return {
+          results: [],
+          pagination: { more: false },
+          failed: !aborted,
+          aborted,
+        };
       });
+  }
+
+  /**
+   * Abort the request in flight, when the transport supports it
+   * @private
+   */
+  _abortCurrentRequest() {
+    if (
+      this.currentRequest &&
+      typeof this.currentRequest.abort === "function"
+    ) {
+      this.currentRequest.abort();
+    }
+  }
+
+  /**
+   * Forget a settled request. A superseded request settles after a newer
+   * one has started, and must not clear the reference to the newer one.
+   * @param {Promise} request - The request that settled
+   * @private
+   */
+  _releaseRequest(request) {
+    if (this.currentRequest === request) {
+      this.currentRequest = null;
+    }
   }
 
   /**
@@ -222,10 +256,8 @@ class AjaxAdapter extends BaseAdapter {
    */
   destroy() {
     // Cancel any pending requests
-    if (this.currentRequest) {
-      this.currentRequest.abort();
-      this.currentRequest = null;
-    }
+    this._abortCurrentRequest();
+    this.currentRequest = null;
 
     // Clear cache
     this.clearCache();
