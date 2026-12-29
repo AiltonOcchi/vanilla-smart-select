@@ -147,13 +147,15 @@ Critérios de implementação:
 
 ---
 
-### 8. `_updateWithAjax(term, append=false)` reescreve `dataAdapter.setData` com a página atual
+### 8. ✅ `_updateWithAjax(term, append=false)` reescreve `dataAdapter.setData` com a página atual
 
 [ResultsAdapter.js:290](src/adapters/ResultsAdapter.js#L290): `this.dataAdapter.setData(this.accumulatedResults)`. Quando o usuário busca um termo novo, `accumulatedResults = results` (só a página 1). Itens previamente selecionados em buscas anteriores **somem do data store**, mas continuam em `dataAdapter.selection` — o que significa que `getSelected()` retorna o item, mas `_updateElement` não encontra a `<option>` correspondente e o `<select>` original perde o valor. A própria seleção visual continua funcionando porque `Selection` renderiza a partir de `selection`, mas a fonte da verdade diverge.
 
 **Impacto:** Em forms tradicionais com AJAX + multi-select, o submit envia conjunto incompleto.
 
 **Sugestão:** Mesclar (não substituir) os resultados AJAX no `dataAdapter`, ou criar `<option>` no `<select>` para itens selecionados que não estão na página atual.
+
+**Resolvido** pelo item 24 (decisão D1), na branch `feat/native-select-sync`: itens selecionados que não estão na página atual ganham um `<option data-vs-generated>` e continuam sendo enviados. Teste "AJAX: the selected item is submitted and survives a later search" em [__tests__/native-select-sync.test.js](__tests__/native-select-sync.test.js).
 
 ---
 
@@ -639,7 +641,7 @@ Encontrado ao escrever o teste do item 41. README (inglês e português) e `docs
 
 **Resolvido (documentação):** commit `5535e38` (branch `fix/packaging-and-init`). Os seis pontos passaram a usar `vanilla-smart-select/style.css`. **Em aberto (D7):** quem já seguiu a instrução antiga continua com o import quebrado; acrescentar `"./dist/*": "./dist/*"` ao `exports` o faria funcionar (mudança aditiva) e exporia também o CSS minificado.
 
-#### 45. Tamanho anunciado desatualizado
+#### 45. ✅ Tamanho anunciado desatualizado
 
 **Evidência (confirmado):** `dist/vanilla-smart-select.min.js` tem 17,7 KB gzip (66 KB minificado); o README anuncia ~15 KB. A tabela de diacríticos responde por boa parte.
 
@@ -648,6 +650,28 @@ Encontrado ao escrever o teste do item 41. README (inglês e português) e `docs
 **Medição após os lotes 5–7 e os itens 30, 34, 35, 42, 46, 48:** 70,4 KB minificado, 18,8 KB gzip. O número aparece em `README.md`, `README.pt-BR.md`, `docs/en/index.html`, `docs/pt/index.html` e `CLAUDE.md`. Não alterado: é a escolha de D8.
 
 **Compat:** patch.
+
+**Resolvido:** decisão D8, na branch `feat/packaging-and-docs`. Só o número anunciado mudou: READMEs, `docs/*/index.html` e CLAUDE.md passam a dizer ~76 KB min / ~20 KB gzip para o build de navegador com estilos (medido: 75.786 bytes / 20.180 gzip). A redução via `normalize('NFD')` ficou registrada em "Pendências para v2.0", porque encolheria o export público `diacritics`.
+
+#### 54. ✅ API.md documentava métodos e opções que não existem
+
+`setSelected(ids)`, `isDisabled()` (é propriedade booleana, não método), `getData()`, `setData(data)`, `addData(data)` e a opção `search` (o nome real é `searchable`) constavam no [API.md](API.md) e nunca existiram no código. A seção de i18n listava só `'en'` e `'pt'` e chaves de idioma inexistentes (`removeAllItems`, `search`).
+
+**Evidência:** leitura; `grep` desses nomes em `src/` não encontra nada.
+
+**Compat:** só documentação. Ninguém pode ter código funcionando com esses nomes (lançariam `TypeError`), então não foram criados aliases.
+
+**Resolvido:** na branch `feat/packaging-and-docs`. API.md reescrito para a API real (`val()`, `select()`, `unselect()`, `data()`, `addOption()`, `removeOption()`, `refresh()`, `updateLanguage()`, propriedade `isDisabled`, opção `searchable`), com as seções novas de callbacks, opções do dropdown, eventos canceláveis e envio de formulário.
+
+#### 55. ✅ `data(array)` não atualizava a lista de resultados
+
+[VanillaSmartSelect.js](src/core/VanillaSmartSelect.js) `data(data)` trocava os dados no `DataAdapter` mas não re-renderizava a lista; ela continuava mostrando os itens antigos (o `addOption()` já chamava `resultsAdapter.update()`).
+
+**Evidência:** confirmado em jsdom (teste vermelho antes da correção).
+
+**Compat:** patch. A seleção atual é mantida, como antes.
+
+**Resolvido:** na branch `feat/packaging-and-docs`. `data(array)` chama `resultsAdapter.update()` (fora do modo AJAX). Testes "item 55" em [__tests__/native-select-sync.test.js](__tests__/native-select-sync.test.js).
 
 ---
 
@@ -717,7 +741,7 @@ Encontrado ao escrever os testes do lote 4. [src/styles/vanilla-smart-select.css
 
 ### Plano de correção em lotes
 
-**Estado (2026-12-29)**
+**Estado (2026-12-28, fim da segunda etapa)**
 
 Feito, em branches locais empilhadas a partir de `main` (nada enviado ao remoto, sem bump de versão, `dist/` não regenerado):
 
@@ -730,10 +754,23 @@ Feito, em branches locais empilhadas a partir de `main` (nada enviado ao remoto,
 | 5 | `fix/results-selection-state` | 30, 35 |
 | 6 | `fix/a11y-accessible-name` | 34 |
 | 7 | `fix/packaging-and-init` | 41, 42, 46, 48, 53 (doc), item 13 da 1ª rodada |
+| 8 | `feat/native-select-sync` | 24, 31, 32, 38, 47 (D1–D4, D9), itens 8, 9 e 10 da 1ª rodada |
+| 9 | `feat/external-sync` | 33 (D11) |
+| 10 | `feat/documented-options` | 43, 44, 52 (D5) |
+| 11 | `feat/packaging-and-docs` | 40 (D10), 45 (D8), 53 no `package.json` (D7), 54, 55 |
 
-Cada branch contém as anteriores; `fix/packaging-and-init` tem tudo. Suíte: 288 testes (eram 26).
+Cada branch contém as anteriores; `feat/packaging-and-docs` tem tudo. Suíte: 400 testes (eram 26).
 
-Parado, aguardando decisão: 24, 31, 32, 38 (D1–D4), 33 (D11), 40 (D10), 43, 44, 52 (D5), 45 (D8), 47 (D9), 53 no `package.json` (D7). Sem decisão, mas não feitos: 49 (precisa de navegador real), 51 (exige comparar os CSS antes de remover ou importar) e os itens 6, 9, 10, 11 e 12 da primeira rodada.
+Aberto: 49 (precisa de navegador real), 51 (exige comparar os CSS duplicados antes de remover ou importar) e os itens 6, 11 e 12 da primeira rodada.
+
+**Mudanças de comportamento visíveis para quem atualiza** (todas no CHANGELOG, em "Changed"):
+
+1. `val()` devolve `null`, e não `""`, quando a option selecionada é `value=""` (item 47). O texto dessa option continua aparecendo, como placeholder.
+2. `clear()` passa a emitir `vs:change` (item 31).
+3. A lista segue a ordem do HTML quando há options soltas misturadas com optgroups (item 9 da 1ª rodada).
+4. O `<select>` pode ganhar `<option data-vs-generated>`: uma por item selecionado sem `<option>`, e uma vazia quando um select simples sem option vazia é limpo (itens 24 e 31).
+5. `selected: true` em `data` passa a selecionar o item (item 24).
+6. `multiple: true` em `<select>` simples define o atributo `multiple` no elemento (item 38).
 
 **Regras para não quebrar o que funciona**
 
@@ -815,4 +852,6 @@ O usuário aprovou as recomendações abaixo com uma condição que prevalece so
 
 ## Pendências para v2.0 (breaking changes registradas)
 
+- **Tabela de diacríticos → `String.prototype.normalize('NFD')`** (item 45, decisão D8). Reduziria o bundle em alguns KB, mas o objeto `diacritics` é export público e encolheria.
+- **Remover `dropdownAutoWidth` e `debug` de `DEFAULTS`** (item 43, decisão D5). Nunca foram implementados; saíram da documentação na 1.x, mas continuam no bag `DEFAULTS` porque removê-los muda um export público.
 - **`escapeMarkup` default → escape real** (item 7). Em v1.x manteremos identidade por compatibilidade; v2.0 troca o default para uma função que escapa `& < > " '`, atualiza README/API.md e remove o comentário "developers are responsible for sanitizing" do código. Bump major obrigatório.

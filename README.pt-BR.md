@@ -44,7 +44,7 @@ Tudo com **apenas 3 linhas de JavaScript**!
 ## ✨ Recursos
 
 - 🚀 **Zero Dependências** - Vanilla JavaScript puro, sem necessidade de jQuery
-- 📦 **Leve** - ~50KB minificado, ~15KB gzipped
+- 📦 **Leve** - ~76KB minificado, ~20KB gzipped (build de navegador, com os estilos)
 - ♿ **Acessível** - Compatível com WCAG 2.1 Nível AA com suporte ARIA completo
 - 🔍 **Busca Inteligente** - Busca em tempo real com suporte a diacríticos
 - 🌍 **Internacionalização** - Suporte multi-idioma (EN, PT-BR, ES) com detecção automática
@@ -67,7 +67,7 @@ Tudo com **apenas 3 linhas de JavaScript**!
 
 **Solução:** Vanilla Smart Select fornece funcionalidade poderosa de dropdown com:
 - ✅ **Zero Dependências** - Vanilla JavaScript puro, sem jQuery ou outras bibliotecas
-- ✅ **Leve** - Tamanho de bundle pequeno (~15KB gzipped) vs alternativas pesadas
+- ✅ **Leve** - Tamanho de bundle pequeno (~20KB gzipped) vs alternativas pesadas
 - ✅ **Arquitetura Moderna** - Construído com ES6+ e padrões web modernos
 - ✅ **Melhor Performance** - Renderização otimizada e cache inteligente
 - ✅ **Recursos Ricos** - i18n, AJAX, tagging, templates customizados e muito mais
@@ -287,14 +287,21 @@ import { getLanguage } from 'vanilla-smart-select';
 // Detectar idioma do navegador automaticamente (EN, PT-BR ou ES)
 const select = new VanillaSmartSelect('#i18n-select'); // Detecta automaticamente
 
-// Ou definir manualmente
+// Ou definir manualmente, com o código do idioma...
+const select = new VanillaSmartSelect('#i18n-select', {
+  language: 'pt-BR'
+});
+
+// ...ou com um objeto de idioma
 const select = new VanillaSmartSelect('#i18n-select', {
   language: getLanguage('pt-BR')
 });
 
 // Alterar idioma dinamicamente
-select.updateLanguage(getLanguage('es'));
+select.updateLanguage('es');
 ```
+
+No build via `<script>`, os helpers ficam na classe global: `VanillaSmartSelect.getLanguage('pt-BR')`, `VanillaSmartSelect.EVENTS` etc.
 
 **Idiomas Suportados:**
 - 🇺🇸 Inglês (en)
@@ -551,9 +558,14 @@ select.data([
 // Adicionar opção única
 select.addOption({ id: 'new', text: 'Nova Opção' });
 
-// Remover opção por ID
+// Remover opção por ID (desseleciona antes, se estiver selecionada)
 select.removeOption('option-id');
+
+// Reler opções e seleção depois de alterar o <select> diretamente
+select.refresh();
 ```
+
+O `<select>` original sempre guarda o valor selecionado, inclusive para itens de `data`, AJAX e tags, então o formulário o envia e o `required` funciona. Veja [Form submission](API.md#form-submission) para os detalhes.
 
 #### Controle do Dropdown
 ```javascript
@@ -606,10 +618,8 @@ const willValidate = select.willValidate();
 
 #### Internacionalização
 ```javascript
-import { getLanguage } from 'vanilla-smart-select';
-
-// Alterar idioma dinamicamente
-select.updateLanguage(getLanguage('pt-BR'));
+// Alterar idioma dinamicamente (um código ou um objeto de idioma)
+select.updateLanguage('pt-BR');
 ```
 
 #### Limpeza
@@ -765,8 +775,7 @@ Lista completa de todas as opções disponíveis:
   escapeMarkup: (markup) => markup, // Sanitizador aplicado a templates string antes do innerHTML. Default é identidade (compat v1.x); v2.0 vai trocar por escape real. Forneça uma função custom para optar agora.
 
   // ===== Opções do Dropdown =====
-  dropdownParent: null,         // Elemento pai para o dropdown
-  dropdownAutoWidth: false,     // Largura automática do dropdown
+  dropdownParent: null,         // Elemento ou seletor onde o dropdown é renderizado (precisa ser posicionado)
 
   // ===== Opções AJAX =====
   ajax: null,                   // Objeto de configuração AJAX
@@ -817,16 +826,14 @@ Lista completa de todas as opções disponíveis:
   // ===== Opções de Seleção =====
   maximumSelectionLength: 0,    // Seleções máximas (0 = ilimitado, apenas multi-seleção)
 
-  // ===== Callbacks de Eventos =====
+  // ===== Callbacks de Eventos (this = instância) =====
+  onInit: null,                 // Função chamada quando a instância está pronta
   onOpen: null,                 // Função chamada ao abrir
   onClose: null,                // Função chamada ao fechar
-  onChange: null,               // Função chamada ao alterar valor
-  onSelect: null,               // Função chamada ao selecionar item
-  onUnselect: null,             // Função chamada ao desselecionar item
-  onClear: null,                // Função chamada ao limpar
-
-  // ===== Debug =====
-  debug: false                  // Habilitar modo debug
+  onChange: null,               // (valor) => {} chamada ao alterar valor
+  onSelect: null,               // (item) => {} chamada ao selecionar item
+  onUnselect: null,             // (item) => {} chamada ao desselecionar item
+  onClear: null                 // Função chamada ao limpar
 }
 ```
 
@@ -850,7 +857,7 @@ Lista completa de todas as opções disponíveis:
 
 ## Performance
 
-- **Tamanho do Bundle:** ~50KB minificado, ~15KB gzipped
+- **Tamanho do Bundle:** ~76KB minificado, ~20KB gzipped (build de navegador, com os estilos)
 - **Zero Dependências:** Nenhuma biblioteca externa necessária
 - **Renderização Otimizada:** Conceitos de Virtual DOM para performance
 - **Cache Inteligente:** Respostas AJAX cacheadas automaticamente

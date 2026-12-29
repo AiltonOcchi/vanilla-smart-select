@@ -74,7 +74,7 @@ examples/, examples-bootstrap/   # Demos HTML estáticos servidos via `npm run s
 
 - **Não edite `dist/`** — é regerado pelo Rollup. Bump de `version` no `package.json` deve vir acompanhado de rebuild antes de publicar (o `prepublishOnly` cuida disso no `npm publish`).
 - **Zero dependências de runtime é restrição rígida** — nunca adicione nada em `dependencies` ou `peerDependencies`. Novos `devDependencies` são ok.
-- Mantenha o bundle pequeno (o README anuncia ~15 KB gzipped). Prefira estender módulos existentes a puxar helpers externos.
+- Mantenha o bundle pequeno (o README anuncia ~20 KB gzipped para o build de navegador, com os estilos). Prefira estender módulos existentes a puxar helpers externos.
 - Existem dois entry points por um motivo: só `index.browser.js` deve importar CSS. Não adicione import de CSS no `index.js` nem em nada alcançável a partir dele — consumidores via bundler importam `./style.css` separadamente pelo mapa `exports`.
 - Os targets de browser são definidos pelo campo `browserslist` — não use sintaxe que o Babel + essa lista não consigam transpilar.
 

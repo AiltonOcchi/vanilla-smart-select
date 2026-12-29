@@ -132,14 +132,14 @@ new VanillaSmartSelect('#select', {
 
 ### Search Options
 
-#### `search`
+#### `searchable`
 - **Type:** `Boolean`
 - **Default:** `true`
 - **Description:** Enable search functionality
 
 ```javascript
 new VanillaSmartSelect('#select', {
-  search: false
+  searchable: false
 });
 ```
 
@@ -176,6 +176,52 @@ new VanillaSmartSelect('#select', {
 new VanillaSmartSelect('#select', {
   multiple: true,
   maximumSelectionLength: 3
+});
+```
+
+### Dropdown Options
+
+#### `dropdownCssClass`
+- **Type:** `String`
+- **Default:** `''`
+- **Description:** Extra CSS class(es) added to the dropdown element (`.vs-dropdown`)
+
+```javascript
+new VanillaSmartSelect('#select', {
+  dropdownCssClass: 'my-dropdown'
+});
+```
+
+#### `dropdownParent`
+- **Type:** `HTMLElement|String`
+- **Default:** `null`
+- **Description:** Element (or selector) the dropdown is rendered into. By default it goes into `document.body`, or into the Bootstrap modal that contains the select. The parent must be a positioned element (for example `position: relative`). If the value does not resolve to an element, a warning is logged and the default is used.
+
+```javascript
+new VanillaSmartSelect('#select', {
+  dropdownParent: '#sidebar'
+});
+```
+
+### Callback Options
+
+Shorthand for listening to the events. Each callback runs with the instance as `this`.
+
+| Option | Called when | Argument |
+|---|---|---|
+| `onInit` | the instance is ready | none |
+| `onOpen` | the dropdown opened | none |
+| `onClose` | the dropdown closed | none |
+| `onSelect` | an item was selected | the item |
+| `onUnselect` | an item was unselected | the item |
+| `onChange` | the value changed (select, unselect or clear) | the new value, as `val()` returns it |
+| `onClear` | the selection was cleared | none |
+
+```javascript
+new VanillaSmartSelect('#select', {
+  onChange(value) {
+    console.log('New value:', value, this.getSelected());
+  }
 });
 ```
 
@@ -293,8 +339,8 @@ new VanillaSmartSelect('#select', {
 
 #### `language`
 - **Type:** `String|Object`
-- **Default:** `'en'`
-- **Description:** Language code or custom language object
+- **Default:** auto-detected from the browser (`'en'` when no translation matches)
+- **Description:** Language code (`'en'`, `'pt-BR'`, `'es'`) or language object
 
 See [Internationalization](#internationalization) for details.
 
@@ -306,42 +352,73 @@ See [Internationalization](#internationalization) for details.
 
 #### `getSelected()`
 
-Get currently selected items.
+Get the selected item(s) with their full data.
 
-**Returns:** Array of selected items (objects)
-
-**Example:**
-
-```javascript
-const selected = select.getSelected();
-console.log(selected);
-// [{ id: '1', text: 'Option 1' }]
-```
-
-#### `setSelected(ids)`
-
-Set selected items by ID(s).
-
-**Parameters:**
-- `ids` (String|Number|Array) - ID or array of IDs to select
-
-**Returns:** void
+**Returns:**
+- Single select: the selected item (object), or `null` when nothing is selected
+- Multiple select: array of selected items (empty when nothing is selected)
 
 **Example:**
 
 ```javascript
 // Single select
-select.setSelected('1');
+select.getSelected();
+// { id: '1', text: 'Option 1' }
 
-// Multi-select
-select.setSelected(['1', '2', '3']);
+// Multiple select
+multi.getSelected();
+// [{ id: '1', text: 'Option 1' }, { id: '2', text: 'Option 2' }]
+```
+
+#### `val(value?)`
+
+Get or set the value.
+
+**Parameters:**
+- `value` (String|Number|Array|null) - Optional. ID to select, array of IDs (multiple select), or `null` / `''` to clear
+
+**Returns:**
+- Without argument: the selected ID (`null` when nothing is selected), or an array of IDs in a multiple select
+- With argument: the instance, for chaining
+
+**Example:**
+
+```javascript
+select.val();          // '1'
+select.val('2');       // select item 2
+select.val(null);      // clear
+
+multi.val();           // ['1', '2']
+multi.val(['1', '3']); // replace the selection
+```
+
+A selected `<option value="">` counts as "nothing selected": `val()` returns `null`.
+
+#### `select(id)`
+
+Select an item by ID. Disabled items and unknown IDs are ignored.
+
+**Returns:** the instance
+
+```javascript
+select.select('2');
+```
+
+#### `unselect(id)`
+
+Unselect an item by ID (multiple select only).
+
+**Returns:** the instance
+
+```javascript
+multi.unselect('2');
 ```
 
 #### `clear()`
 
-Clear all selections.
+Clear all selections. Fires `vs:clearing` (cancelable), `vs:clear` and, when something was selected, `vs:change`.
 
-**Returns:** void
+**Returns:** the instance
 
 **Example:**
 
@@ -435,71 +512,98 @@ Disable the select.
 select.disable();
 ```
 
-#### `isDisabled()`
+#### `isDisabled`
 
-Check if select is disabled.
+Property (not a method): whether the select is disabled.
 
-**Returns:** Boolean
+**Type:** Boolean
 
 **Example:**
 
 ```javascript
-if (select.isDisabled()) {
+if (select.isDisabled) {
   console.log('Select is disabled');
 }
 ```
 
 ### Data Methods
 
-#### `getData()`
+#### `data(data?)`
 
-Get all available data/options.
-
-**Returns:** Array of all items
-
-**Example:**
-
-```javascript
-const allData = select.getData();
-```
-
-#### `setData(data)`
-
-Replace all data/options.
+Get or replace the list of items.
 
 **Parameters:**
-- `data` (Array) - New data array
+- `data` (Array) - Optional. New data array
 
-**Returns:** void
+**Returns:** the array of items without argument; the instance with argument
 
 **Example:**
 
 ```javascript
-select.setData([
+const allData = select.data();
+
+select.data([
   { id: 1, text: 'New Option 1' },
   { id: 2, text: 'New Option 2' }
 ]);
 ```
 
-#### `addData(data)`
+#### `addOption(item)`
 
-Add data/options to existing data.
+Add one item to the list. With `selected: true` the item is also selected.
 
 **Parameters:**
-- `data` (Array|Object) - Data to add
+- `item` (Object) - `{ id, text, disabled?, selected?, ...custom }`
 
-**Returns:** void
+**Returns:** the instance
 
 **Example:**
 
 ```javascript
-select.addData({ id: 4, text: 'New Option' });
+select.addOption({ id: 4, text: 'New Option' });
+```
 
-// Or multiple
-select.addData([
-  { id: 4, text: 'Option 4' },
-  { id: 5, text: 'Option 5' }
-]);
+The original `<select>` is not changed by `addOption()`. See [Form submission](#form-submission).
+
+#### `removeOption(id)`
+
+Remove an item from the list. If it is selected it is unselected first (`vs:unselect` and `vs:change` are fired), and its `<option>` is removed from the original `<select>`.
+
+**Returns:** the instance
+
+```javascript
+select.removeOption(4);
+```
+
+#### `refresh()`
+
+Re-read the options and the selection from the original `<select>`. Call it after changing the select directly, without going through the component. Fires no event.
+
+**Returns:** the instance
+
+```javascript
+const element = document.querySelector('#select');
+element.add(new Option('Delta', 'd'));
+element.value = 'd';
+
+select.refresh();
+```
+
+You do not need `refresh()` in two cases, which the component follows by itself:
+
+- `form.reset()` on the form that contains the select
+- a value set on the select followed by a native `change` event:
+  `element.value = 'b'; element.dispatchEvent(new Event('change', { bubbles: true }));`
+
+#### `updateLanguage(language)`
+
+Change the language of an existing instance.
+
+**Parameters:**
+- `language` (String|Object) - Language code or language object
+
+```javascript
+select.updateLanguage('pt-BR');
 ```
 
 ### Event Methods
@@ -640,9 +744,9 @@ element.addEventListener('vs:change', (e) => {
 
 #### `vs:clear`
 
-Fired when selection is cleared.
+Fired when selection is cleared with `clear()` or the clear button. It is followed by `vs:change` when something was selected.
 
-**Detail:** `{}`
+**Detail:** `null`
 
 ```javascript
 element.addEventListener('vs:clear', (e) => {
@@ -720,13 +824,38 @@ element.addEventListener('vs:ajaxError', (e) => {
 
 Fired when selection limit is reached.
 
-**Detail:** `{ message: String }` - Limit message
+**Detail:** `{ maximum: Number, message: String }`
 
 ```javascript
 element.addEventListener('vs:selectionLimitReached', (e) => {
   alert(e.detail.message);
 });
 ```
+
+### Preventable Events
+
+These events fire before the action. Calling `e.preventDefault()` cancels it, and the events that would follow are not fired.
+
+| Event | Fires before | Detail |
+|---|---|---|
+| `vs:opening` | the dropdown opens | `null` |
+| `vs:closing` | the dropdown closes | `null` |
+| `vs:selecting` | an item is selected | `{ data: Object }` |
+| `vs:unselecting` | an item is unselected | `{ data: Object }` |
+| `vs:clearing` | the selection is cleared | `{}` |
+
+```javascript
+element.addEventListener('vs:selecting', (e) => {
+  if (e.detail.data.id === 'locked') {
+    e.preventDefault(); // the item is not selected
+  }
+});
+```
+
+Notes:
+
+- Replacing the value of a single select fires `vs:selecting` for the new item, not `vs:unselecting` for the previous one.
+- `removeOption()` unselects without firing `vs:unselecting`.
 
 ---
 
@@ -745,6 +874,8 @@ Basic structure for data items:
   [custom]: Any            // Optional: Custom properties
 }
 ```
+
+`selected: true` is honored for items of the `data` option and for `addOption()`. In a single select the last item marked wins. Items in AJAX responses are not selected automatically.
 
 **Example:**
 
@@ -782,6 +913,28 @@ Structure for grouped options:
   ]
 }
 ```
+
+### Form submission
+
+The original `<select>` always holds the value the component shows, so it is submitted with the form and checked by HTML5 validation (`required`).
+
+Items that do not come from an `<option>` in your HTML (the `data` option, AJAX results, tags, `addOption()`) have no element to mark as selected. For those, the component adds an option to the `<select>` **when the item is selected** and removes it when the item is unselected:
+
+```html
+<!-- new VanillaSmartSelect('#city', { data: [{ id: 2, text: 'Rio' }] }), after select(2) -->
+<select id="city" name="city">
+  <option value="2" data-vs-generated="item">Rio</option>
+</select>
+```
+
+What you can rely on:
+
+- Your own `<option>` elements are never added, removed or reordered (except by `removeOption()`).
+- Nothing is added while nothing is selected.
+- Generated options carry the `data-vs-generated` attribute, so code that walks `select.options` can skip them.
+- `destroy()` keeps the options that hold a selected item, so the select keeps its value.
+- Clearing a single select that has no empty option inserts `<option value="" data-vs-generated="empty">`, because a single `<select>` cannot be empty without one. It is removed when a value is selected again and on `destroy()`.
+- `multiple: true` on a `<select>` without the `multiple` attribute sets the attribute, and `destroy()` restores it.
 
 ---
 
@@ -1030,83 +1183,67 @@ templateSelection: (item) => {
 
 ### Built-in Languages
 
-- `'en'` - English (default)
-- `'pt'` - Portuguese
+- `'en'` - English
+- `'pt-BR'` - Brazilian Portuguese (`'pt'` also resolves to it)
+- `'es'` - Spanish
+
+Without the `language` option, the language is detected from the browser and falls back to English.
+
+### Using a Built-in Language
+
+```javascript
+new VanillaSmartSelect('#select', {
+  language: 'pt-BR'
+});
+```
+
+The language objects are also available:
+
+```javascript
+// With a bundler
+import { getLanguage } from 'vanilla-smart-select';
+
+// With the <script> build
+const ptBR = VanillaSmartSelect.getLanguage('pt-BR');
+```
 
 ### Language Object Structure
 
 ```javascript
 {
-  errorLoading: String,
-  inputTooShort: Function,
-  loading: String,
-  loadingMore: String,
-  maximumSelected: Function,
   noResults: String,
   searching: String,
-  removeAllItems: String,
-  removeItem: String,
-  search: String
+  searchPlaceholder: String,
+  inputTooShort: Function,     // ({ minimum, input }) => String
+  inputTooLong: Function,      // ({ excess }) => String
+  maximumSelected: Function,   // ({ maximum }) => String
+  loading: String,
+  loadingMore: String,
+  errorLoading: String,
+  createNewTag: Function,      // ({ term }) => String
+  tagAdded: Function,          // ({ text }) => String
+  loadMore: String,
+  searchLabel: String,
+  clearSelection: String,
+  removeItem: Function,        // ({ text }) => String
+  selectOptions: String,
+  noResultsAvailable: String,
+  resultsAvailable: { one: String, other: Function },  // ({ count }) => String
+  selected: Function
 }
-```
-
-### Using Built-in Language
-
-```javascript
-new VanillaSmartSelect('#select', {
-  language: 'pt'  // Portuguese
-});
 ```
 
 ### Custom Language Object
 
+An object passed as `language` is merged over the default language, so you only need the keys you want to change:
+
 ```javascript
 new VanillaSmartSelect('#select', {
   language: {
-    errorLoading: 'Los resultados no se pudieron cargar',
-    loading: 'Cargando...',
-    loadingMore: 'Cargando más resultados...',
-    noResults: 'No se encontraron resultados',
-    searching: 'Buscando...',
-    removeAllItems: 'Eliminar todos los elementos',
-    removeItem: 'Eliminar elemento',
-    search: 'Buscar',
-    maximumSelected: (args) => {
-      return `Solo puedes seleccionar ${args.maximum} elementos`;
-    },
-    inputTooShort: (args) => {
-      const remaining = args.minimum - args.input;
-      return `Por favor ingresa ${remaining} o más caracteres`;
-    }
+    noResults: 'Nada por aquí',
+    searchPlaceholder: 'Escribe para buscar...',
+    maximumSelected: (args) => `Solo puedes seleccionar ${args.maximum} elementos`
   }
-});
-```
-
-### Complete Language Example
-
-```javascript
-// Spanish
-const esLanguage = {
-  errorLoading: 'Los resultados no se pudieron cargar',
-  inputTooShort: (args) => {
-    const remaining = args.minimum - args.input;
-    return `Por favor ingresa ${remaining} o más caracteres`;
-  },
-  loading: 'Cargando...',
-  loadingMore: 'Cargando más resultados...',
-  maximumSelected: (args) => {
-    const message = `Solo puedes seleccionar ${args.maximum}`;
-    return args.maximum === 1 ? `${message} elemento` : `${message} elementos`;
-  },
-  noResults: 'No se encontraron resultados',
-  searching: 'Buscando...',
-  removeAllItems: 'Eliminar todos los elementos',
-  removeItem: 'Eliminar elemento',
-  search: 'Buscar'
-};
-
-new VanillaSmartSelect('#select', {
-  language: esLanguage
 });
 ```
 
@@ -1132,7 +1269,7 @@ document.getElementById('btn-open').addEventListener('click', () => {
 
 // Select item
 document.getElementById('btn-select').addEventListener('click', () => {
-  select.setSelected('2');
+  select.val('2');
 });
 
 // Get selection
@@ -1157,7 +1294,7 @@ async function loadData() {
   const response = await fetch('https://api.example.com/data');
   const data = await response.json();
 
-  select.setData(data.map(item => ({
+  select.data(data.map(item => ({
     id: item.id,
     text: item.name
   })));

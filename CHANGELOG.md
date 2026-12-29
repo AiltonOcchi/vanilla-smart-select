@@ -41,12 +41,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `multiple: true` on a `<select>` without the `multiple` attribute now sets `multiple` on the element, so every selected value is submitted instead of only the last. `destroy()` restores it.
 - `removeOption()` on a selected item now unselects it (firing `vs:unselect` and `vs:change`) and removes its `<option>` from the `<select>`. Before, the item stayed selected and kept being submitted.
 - `addOption()` no longer modifies an array previously returned by `data()`.
+- `data(array)` now updates the results list. It replaced the data but the list kept showing the previous items.
 
 ### Changed
 
 - `clear()` now fires `vs:change` after `vs:clear` when something was selected, like `select()` and `unselect()` do. Handlers of `vs:change` that also handled `vs:clear` to catch this case will now run for both.
 - A selected `<option value="">` is no longer treated as a selection: `val()` and `getSelected()` return `null` (they returned `""` and the option's data), and the clear button is not shown for it. In a single select without the `placeholder` option, the text of that option is displayed as the placeholder, so `<option value="">Choose...</option>` keeps showing "Choose...". The `<select>` itself is not changed and still submits `""`.
 - The results list follows the order of the HTML. Standalone options written before or between `<optgroup>` elements used to be listed after every group.
+- Documentation: API.md described methods and options that never existed (`setSelected`, `isDisabled()`, `getData`, `setData`, `addData`, option `search`). It now documents the real API (`val`, `select`, `unselect`, `data`, `addOption`, `removeOption`, `refresh`, the `isDisabled` property, option `searchable`). The announced bundle size was updated to the measured ~76 KB minified / ~20 KB gzipped for the browser build with styles. `dropdownAutoWidth` and `debug` were removed from the documented options: they were never implemented.
 
 ### Added
 
