@@ -42,6 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `removeOption()` on a selected item now unselects it (firing `vs:unselect` and `vs:change`) and removes its `<option>` from the `<select>`. Before, the item stayed selected and kept being submitted.
 - `addOption()` no longer modifies an array previously returned by `data()`.
 - `data(array)` now updates the results list. It replaced the data but the list kept showing the previous items.
+- The stylesheet now styles everything the library renders. Some rules lived only in source files that were never part of the build, so in the published CSS the AJAX error and loading messages were unstyled text, the invalid state (`vs-container--invalid`, set by HTML5 validation) did not change the border, the arrow moved to the left edge when the select had neither a selection nor a placeholder, and the screen-reader live region took part in the page layout.
+- Clicking another field while the dropdown is open no longer pulls focus back to the select. The dropdown closes and focus stays on the field that was clicked.
+- Inside a scrolled parent (a Bootstrap `.modal`, a `role="dialog"` element or a `dropdownParent`), the dropdown is now positioned next to the select. The scroll offset and the border of the parent were ignored.
+- A select inside a native `<dialog>` now renders its dropdown inside the dialog. With `showModal()` the dropdown used to be appended to `<body>`, behind the dialog and not clickable.
+- The ids used for `aria-activedescendant` are now unique per instance (`vs-<random>-result-N`). They were `vs-result-N` for every select, so two selects on a page could share an id.
+- `instance.off('vs:opening')` and `instance.off('vs:closing')` (removing every listener) no longer stop the dropdown from opening or closing.
 
 ### Changed
 
@@ -49,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A selected `<option value="">` is no longer treated as a selection: `val()` and `getSelected()` return `null` (they returned `""` and the option's data), and the clear button is not shown for it. In a single select without the `placeholder` option, the text of that option is displayed as the placeholder, so `<option value="">Choose...</option>` keeps showing "Choose...". The `<select>` itself is not changed and still submits `""`.
 - The results list follows the order of the HTML. Standalone options written before or between `<optgroup>` elements used to be listed after every group.
 - Documentation: API.md described methods and options that never existed (`setSelected`, `isDisabled()`, `getData`, `setData`, `addData`, option `search`). It now documents the real API (`val`, `select`, `unselect`, `data`, `addOption`, `removeOption`, `refresh`, the `isDisabled` property, option `searchable`). The announced bundle size was updated to the measured ~76 KB minified / ~20 KB gzipped for the browser build with styles. `dropdownAutoWidth` and `debug` were removed from the documented options: they were never implemented.
+- The listeners on `document` (click) and `window` (resize, scroll) are registered only while a dropdown is open, instead of three per instance for the whole lifetime of the page.
 
 ### Added
 

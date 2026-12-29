@@ -103,7 +103,7 @@ O spinner é escondido em 500 ms fixos. Se a API responde em 200 ms, o usuário 
 
 ## 🟡 Importante
 
-### 6. `VanillaSmartSelect.open()` emite `OPEN` antes do dropdown estar realmente aberto
+### 6. ✅ `VanillaSmartSelect.open()` emite `OPEN` antes do dropdown estar realmente aberto
 
 [src/core/VanillaSmartSelect.js:413-417](src/core/VanillaSmartSelect.js#L413-L417):
 
@@ -120,6 +120,8 @@ Some-se a isso que a mesma rotina mistura DOM event cancelável (`trigger(... OP
 **Impacto:** Dívida arquitetural; API pública de `vs:opening` cancelável é parcialmente teórica; race conditions latentes se a abertura virar assíncrona no futuro (animação, etc.).
 
 **Sugestão:** Inverter responsabilidades: `open()` chama explicitamente `dropdownAdapter.open()` e só depois emite `OPEN`. `OPENING` fica como evento informativo cancelável (já é via `trigger`). Mesma lógica para `close`.
+
+**Resolvido:** branch `fix/remaining-review-items`. `open()`/`close()` chamam o `DropdownAdapter` e o `AccessibilityManager` diretamente; o adapter não escuta mais `OPENING`/`CLOSING`. Antes, `instance.off('vs:opening')` impedia o dropdown de abrir. A ordem observável foi mantida de propósito: quem escuta `vs:opening`/`vs:closing` pelo emitter continua vendo o dropdown já aberto/fechado. Testes em [dropdown-lifecycle.test.js](__tests__/dropdown-lifecycle.test.js).
 
 ---
 
@@ -191,7 +193,7 @@ this.dataAdapter.setData(currentData);
 
 ---
 
-### 11. Handlers globais (`document` click, `window` resize/scroll) são únicos por instância — sem desduplicação
+### 11. ✅ Handlers globais (`document` click, `window` resize/scroll) são únicos por instância — sem desduplicação
 
 Cada instância de `VanillaSmartSelect` adiciona seus próprios listeners em `document`/`window` ([DropdownAdapter.js:144-148](src/adapters/DropdownAdapter.js#L144-L148)). Em páginas com 50+ selects (comum em formulários grandes), isso significa 50× listeners de `scroll` (com `capture: true`) chamados em cada pixel de scroll.
 
@@ -199,15 +201,19 @@ Cada instância de `VanillaSmartSelect` adiciona seus próprios listeners em `do
 
 **Sugestão:** Listener compartilhado (singleton estático na classe ou módulo) que itera só sobre instâncias com dropdown aberto.
 
+**Resolvido:** branch `fix/remaining-review-items`. Em vez de um singleton, cada instância só registra os listeners de `document`/`window` enquanto o próprio dropdown está aberto e os remove ao fechar ou destruir. Uma página com 50 selects fechados tem zero listeners globais.
+
 ---
 
-### 12. `DropdownAdapter.close()` força `focus()` no anchor mesmo quando o dropdown fechou por blur fora do componente
+### 12. ✅ `DropdownAdapter.close()` força `focus()` no anchor mesmo quando o dropdown fechou por blur fora do componente
 
 [DropdownAdapter.js:241](src/adapters/DropdownAdapter.js#L241): `this.anchorElement.focus()`. Se o usuário clicou em outro input para abandonar o componente, esse `focus()` rouba o foco de volta para o select.
 
 **Impacto:** Quebra de Tab natural em formulários — o usuário sai do select com Tab, dropdown fecha, foco volta, segundo Tab vai para o próximo campo. Atrito real.
 
 **Sugestão:** Só forçar foco se o evento de fechamento veio do teclado (ESC) ou se o foco atual está dentro do dropdown.
+
+**Resolvido:** o caso do Tab já estava resolvido (`close({ focus: false })`, issue #8). Faltava o clique fora: clicar em outro campo fechava o dropdown e puxava o foco de volta. Agora o clique fora fecha sem devolver o foco quando ele já está em outro elemento; clique em área não focável continua devolvendo o foco à seleção. O `close()` programático **não mudou** (continua devolvendo o foco), porque esse comportamento está fixado por teste em [keyboard-non-searchable.test.js](__tests__/keyboard-non-searchable.test.js). Conferido no Chromium.
 
 ---
 
@@ -631,7 +637,7 @@ Encontrado no lote 7. [API.md:655-680](API.md#L655-L680) e [README.md:658-664](R
 
 **Resolvido:** decisão D5. A instância reencaminha `vs:query` e `vs:results` como eventos DOM no `<select>`. Testes em [__tests__/documented-options.test.js](__tests__/documented-options.test.js).
 
-#### 53. A documentação manda importar o CSS por um caminho que o `exports` bloqueia
+#### 53. ✅ A documentação manda importar o CSS por um caminho que o `exports` bloqueia
 
 Encontrado ao escrever o teste do item 41. README (inglês e português) e `docs/*/index.html` e `getting-started.html` instruíam `import 'vanilla-smart-select/dist/vanilla-smart-select.min.css'`. O `exports` só expõe `./style.css` (a versão não minificada).
 
@@ -707,13 +713,21 @@ Encontrado ao escrever o teste do item 41. README (inglês e português) e `docs
 
 **Resolvido:** commit `430cc75` (branch `fix/packaging-and-init`). O wrapper guarda o handler original (`.listener`) e se remove antes de chamá-lo. Regressão em [init-robustness.test.js](__tests__/init-robustness.test.js).
 
-#### 49. Pontos a verificar em navegador real
+#### 49. ✅ Pontos a verificar em navegador real
 
 Sem reprodução, porque jsdom não calcula layout:
 
 - [src/components/Dropdown.js:53-84](src/components/Dropdown.js#L53-L84): no contexto modal, o cálculo não soma o `scrollTop` do modal.
 - [src/adapters/DropdownAdapter.js:74-94](src/adapters/DropdownAdapter.js#L74-L94): `<dialog>` nativo sem `role="dialog"` não é detectado; aberto com `showModal()`, o dropdown anexado ao `body` fica atrás da top layer.
 - [src/managers/AccessibilityManager.js:150-152](src/managers/AccessibilityManager.js#L150-L152): ids `vs-result-N` não são únicos por instância. Com busca ativa não colidiu (o `close()` re-renderiza a lista); em `searchable: false` a lista não é re-renderizada e a colisão é possível.
+
+**Resolvido:** branch `fix/remaining-review-items`, os três pontos.
+
+- Scroll do modal: a posição soma `scrollTop`/`scrollLeft` e desconta a borda do pai. Conferido no Chromium (via Playwright) com um modal `position: fixed; overflow-y: auto` de borda 5px: o dropdown fica colado na seleção com o modal rolado, abrindo para baixo e para cima.
+- `<dialog>` nativo: passa a ser detectado e recebe o dropdown. Conferido com `showModal()`: o dropdown aparece na top layer e recebe o clique (`elementFromPoint` devolve o item).
+- Ids: `aria-activedescendant` usa o prefixo único da instância (`vs-xxxx-result-N` em vez de `vs-result-N`).
+
+Limite conhecido, não alterado: se o pai (`dropdownParent`, `.modal`, `role="dialog"`) for `position: static`, o posicionamento absoluto é calculado contra outro ancestral e fica errado, como já ficava.
 
 #### 50. ✅ A mensagem de erro de AJAX nunca fica visível
 
@@ -727,7 +741,7 @@ Encontrado ao escrever os testes do lote 4. Em falha, `AjaxAdapter` emite `AJAX_
 
 **Resolvido:** commit `66722d7` (lote 7). `AjaxAdapter.query()` devolve `failed: true` em falha; `ResultsAdapter` mostra a mensagem de erro no lugar da lista (sem expirar, enquanto for o único conteúdo). Em falha de `loadMore` a mensagem continua expirando em 5 s. Regressão em [ajax-pagination.test.js](__tests__/ajax-pagination.test.js).
 
-#### 51. `core.css` e `themes/default.css` não entram no build
+#### 51. ✅ `core.css` e `themes/default.css` não entram no build
 
 Encontrado ao escrever os testes do lote 4. [src/styles/vanilla-smart-select.css](src/styles/vanilla-smart-select.css) é autocontido (sem `@import`) e é o único CSS que o Rollup processa. [src/styles/core.css](src/styles/core.css) e [src/styles/themes/default.css](src/styles/themes/default.css) não são referenciados por nada.
 
@@ -736,6 +750,8 @@ Encontrado ao escrever os testes do lote 4. [src/styles/vanilla-smart-select.css
 **Sugestão:** fazer o entry importar os dois arquivos, ou removê-los. Conferir antes se as regras são idênticas às do entry.
 
 **Compat:** patch.
+
+**Resolvido:** branch `fix/remaining-review-items`. A comparação mostrou que não eram só duplicatas: o CSS publicado não tinha regra para coisas que a lib renderiza. Confirmado no Chromium com o build: a mensagem de erro de AJAX saía como texto cru, sem espaçamento; `vs-container--invalid` não mudava a borda; a seta ia para a esquerda quando não havia texto nem placeholder; a live region (`.vs-sr-only`) ficava no fluxo do layout. As regras foram levadas para o [vanilla-smart-select.css](src/styles/vanilla-smart-select.css) (erro, carregando, "carregando mais", linha de criar tag, estado inválido, `position: absolute` na live region, `margin-left: auto` na seta) e os dois arquivos foram removidos. Não levei: `select[data-vs-initializing]` (o init já esconde o select na mesma tarefa síncrona) e o posicionamento absoluto da seta do `core.css` (mudaria a posição dela para quem já usa). Teste em [stylesheet.test.js](__tests__/stylesheet.test.js).
 
 ---
 
@@ -758,10 +774,11 @@ Feito, em branches locais empilhadas a partir de `main` (nada enviado ao remoto,
 | 9 | `feat/external-sync` | 33 (D11) |
 | 10 | `feat/documented-options` | 43, 44, 52 (D5) |
 | 11 | `feat/packaging-and-docs` | 40 (D10), 45 (D8), 53 no `package.json` (D7), 54, 55 |
+| 12 | `fix/remaining-review-items` | 49, 51, itens 6, 11 e 12 da 1ª rodada |
 
 Cada branch contém as anteriores; `feat/packaging-and-docs` tem tudo. Suíte: 400 testes (eram 26).
 
-Aberto: 49 (precisa de navegador real), 51 (exige comparar os CSS duplicados antes de remover ou importar) e os itens 6, 11 e 12 da primeira rodada.
+**Atualização (2026-12-29):** a branch 12 fecha o que estava aberto; `fix/remaining-review-items` passa a conter tudo. Suíte: 428 testes. Não resta item aberto das duas rodadas além das "Pendências para v2.0".
 
 **Mudanças de comportamento visíveis para quem atualiza** (todas no CHANGELOG, em "Changed"):
 
