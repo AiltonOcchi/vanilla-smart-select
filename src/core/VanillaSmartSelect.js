@@ -6,6 +6,7 @@
 import EventEmitter from "./EventEmitter.js";
 import Options from "./Options.js";
 import { EVENTS } from "../constants/events.js";
+import { ARIA } from "../constants/aria.js";
 import { querySelector } from "../utils/dom.js";
 import DataAdapter from "../adapters/DataAdapter.js";
 import AjaxAdapter from "../adapters/AjaxAdapter.js";
@@ -93,9 +94,10 @@ class VanillaSmartSelect extends EventEmitter {
       return;
     }
 
-    // Apply disabled state from element
-    if (this.element.disabled) {
+    // Apply disabled state from the element or from the option
+    if (this.element.disabled || this.options.get("disabled")) {
       this.options.set("disabled", true);
+      this.element.disabled = true;
       this.isDisabled = true;
     }
 
@@ -107,6 +109,7 @@ class VanillaSmartSelect extends EventEmitter {
     this._createContainers();
     this._initializeAdapters();
     this._initializeManagers();
+    this._applyDisabledState();
     this._bindEvents();
     this._loadInitialData();
 
@@ -221,6 +224,33 @@ class VanillaSmartSelect extends EventEmitter {
       dropdownElement,
       resultsElement,
     );
+  }
+
+  /**
+   * Reflect this.isDisabled on the rendered component: container class,
+   * aria-disabled and focusability of the selection element.
+   * @private
+   */
+  _applyDisabledState() {
+    if (this.container) {
+      this.container.classList.toggle(
+        "vs-container--disabled",
+        this.isDisabled,
+      );
+    }
+
+    const selectionElement = this.selectionAdapter
+      ? this.selectionAdapter.selection.getContainer()
+      : null;
+    if (!selectionElement) return;
+
+    if (this.isDisabled) {
+      selectionElement.setAttribute(ARIA.DISABLED, ARIA.TRUE);
+      selectionElement.setAttribute("tabindex", "-1");
+    } else {
+      selectionElement.removeAttribute(ARIA.DISABLED);
+      selectionElement.setAttribute("tabindex", "0");
+    }
   }
 
   /**
@@ -486,9 +516,7 @@ class VanillaSmartSelect extends EventEmitter {
     this.element.disabled = false;
     this.options.set("disabled", false);
 
-    if (this.container) {
-      this.container.classList.remove("vs-container--disabled");
-    }
+    this._applyDisabledState();
   }
 
   /**
@@ -503,9 +531,7 @@ class VanillaSmartSelect extends EventEmitter {
     this.element.disabled = true;
     this.options.set("disabled", true);
 
-    if (this.container) {
-      this.container.classList.add("vs-container--disabled");
-    }
+    this._applyDisabledState();
 
     // Close if open
     if (this.isOpen()) {

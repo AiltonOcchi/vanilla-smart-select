@@ -71,6 +71,9 @@ class SelectionAdapter extends BaseAdapter {
         e.stopPropagation();
         e.preventDefault();
 
+        // A disabled select cannot be changed through its UI
+        if (this.instance && this.instance.isDisabled) return;
+
         // Use the clear() method from the main API
         if (this.instance) {
           this.instance.clear();
@@ -82,6 +85,12 @@ class SelectionAdapter extends BaseAdapter {
     // Handle remove button clicks (for multiple select) - store handler reference for cleanup
     this._removeClickHandler = (e) => {
       if (e.target.classList.contains("vs-selection__choice__remove")) {
+        // A disabled select cannot be changed through its UI
+        if (this.instance && this.instance.isDisabled) {
+          e.stopPropagation();
+          return;
+        }
+
         const id = e.target.dataset.id;
         const item = this.dataAdapter
           .current()
