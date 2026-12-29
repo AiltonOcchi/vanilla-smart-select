@@ -3,12 +3,19 @@
  * Handles accessibility features for improved screen reader experience
  */
 
+import { ARIA } from "../constants/aria.js";
+
 class AccessibilityManager {
   constructor(instance, options) {
     this.instance = instance;
     this.options = options;
     this.liveRegion = null;
     this._announceTimeout = null;
+
+    // <label> elements of the original select, for cleanup
+    this._labels = [];
+    this._generatedLabelIds = [];
+    this._labelClickHandler = null;
   }
 
   /**
@@ -74,6 +81,69 @@ class AccessibilityManager {
 
     // Results ARIA
     this.resultsElement.setAttribute("role", "listbox");
+
+    // Accessible name and description
+    this._setupLabelling(baseId);
+  }
+
+  /**
+   * Give the combobox the accessible name and description of the select
+   * it replaces. The original select is hidden, so its <label> and its own
+   * aria-* attributes would otherwise reach nobody.
+   * @param {string} baseId - Prefix for generated ids
+   * @private
+   */
+  _setupLabelling(baseId) {
+    const select = this.instance.element;
+    const selection = this.selectionElement;
+    const labels = select.labels ? Array.from(select.labels) : [];
+
+    // Name: explicit option first, then what the select itself declares,
+    // then its <label> elements
+    const ariaLabel = this.options.get("ariaLabel");
+    if (ariaLabel) {
+      selection.setAttribute(ARIA.LABEL, ariaLabel);
+    } else if (select.getAttribute(ARIA.LABELLEDBY)) {
+      selection.setAttribute(
+        ARIA.LABELLEDBY,
+        select.getAttribute(ARIA.LABELLEDBY),
+      );
+    } else if (select.getAttribute(ARIA.LABEL)) {
+      selection.setAttribute(ARIA.LABEL, select.getAttribute(ARIA.LABEL));
+    } else if (labels.length > 0) {
+      const ids = labels.map((label, index) => {
+        if (!label.id) {
+          label.id = `${baseId}-label-${index}`;
+          this._generatedLabelIds.push(label);
+        }
+        return label.id;
+      });
+      selection.setAttribute(ARIA.LABELLEDBY, ids.join(" "));
+    }
+
+    // Description
+    const describedBy =
+      this.options.get("ariaDescribedBy") ||
+      select.getAttribute(ARIA.DESCRIBEDBY);
+    if (describedBy) {
+      selection.setAttribute(ARIA.DESCRIBEDBY, describedBy);
+    }
+
+    // A label click focuses its control. The hidden select cannot take
+    // focus, so send it to the combobox instead.
+    this._labels = labels;
+    this._labelClickHandler = (e) => {
+      const container = this.instance.container;
+      if (this.instance.isDisabled) return;
+      // Clicks inside the component (a label wrapping the select also
+      // wraps the rendered container) are handled by the component itself
+      if (container && container.contains(e.target)) return;
+
+      this.instance.focus();
+    };
+    labels.forEach((label) => {
+      label.addEventListener("click", this._labelClickHandler);
+    });
   }
 
   /**
@@ -185,6 +255,19 @@ class AccessibilityManager {
   destroy() {
     clearTimeout(this._announceTimeout);
     this._announceTimeout = null;
+
+    // Leave the labels as they were found
+    if (this._labelClickHandler) {
+      this._labels.forEach((label) => {
+        label.removeEventListener("click", this._labelClickHandler);
+      });
+      this._labelClickHandler = null;
+    }
+    this._generatedLabelIds.forEach((label) => {
+      label.removeAttribute("id");
+    });
+    this._labels = [];
+    this._generatedLabelIds = [];
 
     if (this.liveRegion && this.liveRegion.parentNode) {
       this.liveRegion.parentNode.removeChild(this.liveRegion);
