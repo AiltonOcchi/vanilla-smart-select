@@ -59,6 +59,7 @@ class AccessibilityManager {
 
     // Generate unique IDs
     const baseId = `vs-${Math.random().toString(36).substr(2, 9)}`;
+    this._baseId = baseId;
     const resultsId = `${baseId}-results`;
 
     // Set IDs
@@ -218,7 +219,8 @@ class AccessibilityManager {
 
       // Ensure item has an ID
       if (!activeItem.id) {
-        activeItem.id = `vs-result-${index}`;
+        // Prefixed per instance: two selects on a page must not share ids
+        activeItem.id = `${this._baseId || "vs"}-result-${index}`;
       }
 
       this.selectionElement.setAttribute(

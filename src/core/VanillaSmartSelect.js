@@ -288,19 +288,6 @@ class VanillaSmartSelect extends EventEmitter {
    * @private
    */
   _bindEvents() {
-    // Accessibility events
-    this.on(EVENTS.OPENING, () => {
-      if (this.accessibilityManager) {
-        this.accessibilityManager.onOpen();
-      }
-    });
-
-    this.on(EVENTS.CLOSING, () => {
-      if (this.accessibilityManager) {
-        this.accessibilityManager.onClose();
-      }
-    });
-
     this.on(EVENTS.SELECT, (data) => {
       if (this.accessibilityManager && data.data) {
         this.accessibilityManager.announceSelection(data.data);
@@ -563,6 +550,13 @@ class VanillaSmartSelect extends EventEmitter {
       return;
     }
 
+    // Open explicitly: the dropdown must not depend on a listener of the
+    // event below, which integrators can remove with off()
+    this.dropdownAdapter.open();
+    if (this.accessibilityManager) {
+      this.accessibilityManager.onOpen();
+    }
+
     this.emit(EVENTS.OPENING);
 
     // Emit opened event
@@ -599,7 +593,13 @@ class VanillaSmartSelect extends EventEmitter {
       return;
     }
 
-    this.emit(EVENTS.CLOSING, { focus: options.focus !== false });
+    const closeOptions = { focus: options.focus !== false };
+    this.dropdownAdapter.close(closeOptions);
+    if (this.accessibilityManager) {
+      this.accessibilityManager.onClose();
+    }
+
+    this.emit(EVENTS.CLOSING, closeOptions);
 
     // Emit closed event
     this.emit(EVENTS.CLOSE);

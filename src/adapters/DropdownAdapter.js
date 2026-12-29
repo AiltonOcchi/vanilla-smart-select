@@ -27,6 +27,7 @@ class DropdownAdapter extends BaseAdapter {
     this._inputHandler = null;
     this._searchClickHandler = null;
     this._queryHandler = null; // Debounced when a search delay is configured
+    this._globalListenersBound = false;
   }
 
   /**
@@ -119,6 +120,11 @@ class DropdownAdapter extends BaseAdapter {
       ) {
         return element;
       }
+      // Native <dialog>: opened with showModal() it sits in the top layer,
+      // above anything appended to <body>
+      if (element.tagName === "DIALOG") {
+        return element;
+      }
       element = element.parentElement;
     }
 
@@ -130,14 +136,7 @@ class DropdownAdapter extends BaseAdapter {
    * @private
    */
   _bindEvents() {
-    // Listen to open/close events
-    this.instance.on(EVENTS.OPENING, () => {
-      this.open();
-    });
-
-    this.instance.on(EVENTS.CLOSING, (data) => {
-      this.close(data);
-    });
+    // open() and close() are called by the instance directly
 
     // SearchBox events
     if (this.searchBox) {
@@ -175,13 +174,52 @@ class DropdownAdapter extends BaseAdapter {
       };
       input.addEventListener("click", this._searchClickHandler);
     }
+  }
 
-    // Close on outside click - use bound reference for proper cleanup
+  /**
+   * Listen on document/window only while the dropdown is open, so a page
+   * with many selects does not pay for one scroll handler per instance
+   * @private
+   */
+  _addGlobalListeners() {
+    if (this._globalListenersBound) return;
+    this._globalListenersBound = true;
+
+    // Close on outside click
     document.addEventListener("click", this._boundHandleOutsideClick);
 
-    // Reposition on scroll/resize - use bound references for proper cleanup
+    // Reposition on scroll/resize
     window.addEventListener("resize", this._boundHandleResize);
     window.addEventListener("scroll", this._boundHandleScroll, true);
+  }
+
+  /**
+   * @private
+   */
+  _removeGlobalListeners() {
+    if (!this._globalListenersBound) return;
+    this._globalListenersBound = false;
+
+    document.removeEventListener("click", this._boundHandleOutsideClick);
+    window.removeEventListener("resize", this._boundHandleResize);
+    window.removeEventListener("scroll", this._boundHandleScroll, true);
+  }
+
+  /**
+   * Whether focus sits on another element of the page, outside this
+   * component. Focus on <body> (nothing focused) does not count.
+   * @returns {boolean}
+   * @private
+   */
+  _focusIsElsewhere() {
+    const active = document.activeElement;
+    if (!active || active === document.body) return false;
+
+    const dropdownEl = this.dropdown.getContainer();
+    return !(
+      (this.container && this.container.contains(active)) ||
+      (dropdownEl && dropdownEl.contains(active))
+    );
   }
 
   /**
@@ -203,7 +241,9 @@ class DropdownAdapter extends BaseAdapter {
       this.container.contains(e.target) || dropdownEl.contains(e.target);
 
     if (!isClickInside) {
-      this.instance.close();
+      // The mousedown of this click may already have put focus on another
+      // field; closing must not pull it back to the selection
+      this.instance.close({ focus: !this._focusIsElsewhere() });
     }
   }
 
@@ -233,6 +273,7 @@ class DropdownAdapter extends BaseAdapter {
   open() {
     this.dropdown.open();
     this.dropdown.position(this.anchorElement);
+    this._addGlobalListeners();
 
     // Set flag to prevent immediate close from the same click event
     this._justOpened = true;
@@ -262,6 +303,7 @@ class DropdownAdapter extends BaseAdapter {
   close(options = {}) {
     // Close dropdown
     this.dropdown.close();
+    this._removeGlobalListeners();
 
     // Clear search box
     if (this.searchBox) {
@@ -280,7 +322,8 @@ class DropdownAdapter extends BaseAdapter {
 
       // Return focus to the selection element so mouse and keyboard
       // interactions behave consistently — unless the close was triggered
-      // by focus intentionally leaving (e.g. Tab), signalled via focus: false.
+      // by focus intentionally leaving (e.g. Tab or a click on another
+      // field), signalled via focus: false.
       if (options.focus !== false) {
         this.anchorElement.focus();
       }
@@ -338,9 +381,7 @@ class DropdownAdapter extends BaseAdapter {
   destroy() {
     // Properly remove event listeners to prevent memory leaks
     // Use the same bound references that were used in addEventListener
-    document.removeEventListener("click", this._boundHandleOutsideClick);
-    window.removeEventListener("resize", this._boundHandleResize);
-    window.removeEventListener("scroll", this._boundHandleScroll, true);
+    this._removeGlobalListeners();
 
     // Drop any search still waiting for the debounce
     this.cancelPendingQuery();
