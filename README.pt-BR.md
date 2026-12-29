@@ -100,7 +100,7 @@ yarn add vanilla-smart-select
 ### ES Modules
 ```javascript
 import VanillaSmartSelect from 'vanilla-smart-select';
-import 'vanilla-smart-select/dist/vanilla-smart-select.min.css';
+import 'vanilla-smart-select/style.css';
 ```
 
 ---
@@ -282,7 +282,7 @@ const select = new VanillaSmartSelect('#grouped-select', {
 Suporte integrado para múltiplos idiomas com detecção automática:
 
 ```javascript
-import { getLanguage } from 'vanilla-smart-select/i18n';
+import { getLanguage } from 'vanilla-smart-select';
 
 // Detectar idioma do navegador automaticamente (EN, PT-BR ou ES)
 const select = new VanillaSmartSelect('#i18n-select'); // Detecta automaticamente
@@ -606,7 +606,7 @@ const willValidate = select.willValidate();
 
 #### Internacionalização
 ```javascript
-import { getLanguage } from 'vanilla-smart-select/i18n';
+import { getLanguage } from 'vanilla-smart-select';
 
 // Alterar idioma dinamicamente
 select.updateLanguage(getLanguage('pt-BR'));

@@ -67,6 +67,30 @@ describe('package.json entry points', () => {
   });
 });
 
+describe('documentation', () => {
+  test.each([['README.md'], ['README.pt-BR.md']])(
+    '%s only imports paths the package exports',
+    (file) => {
+      const exported = Object.keys(pkg.exports).map((subpath) =>
+        subpath === '.' ? pkg.name : `${pkg.name}/${subpath.slice(2)}`
+      );
+      const specifiers = Array.from(
+        read(file).matchAll(/(?:from|import|require\()\s*['"]([^'"]+)['"]/g)
+      )
+        .map((match) => match[1])
+        .filter(
+          (specifier) =>
+            specifier === pkg.name || specifier.startsWith(`${pkg.name}/`)
+        );
+
+      expect(specifiers.length).toBeGreaterThan(0);
+      specifiers.forEach((specifier) => {
+        expect(exported).toContain(specifier);
+      });
+    }
+  );
+});
+
 describe('CommonJS build', () => {
   test('exposes the class as default plus the documented named exports', () => {
     const cjs = require('../dist/vanilla-smart-select.cjs.js');
