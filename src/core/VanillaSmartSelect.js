@@ -320,6 +320,28 @@ class VanillaSmartSelect extends EventEmitter {
       this._updateValidationState();
     });
 
+    // Callback options, the shorthand for listening to the events
+    const callbacks = [
+      [EVENTS.SELECT, "onSelect", (payload) => payload.data],
+      [EVENTS.UNSELECT, "onUnselect", (payload) => payload.data],
+      [EVENTS.CHANGE, "onChange", (payload) => payload.value],
+    ];
+    callbacks.forEach(([eventName, optionName, argument]) => {
+      this.on(eventName, (payload) => {
+        const callback = this.options.get(optionName);
+        if (typeof callback === "function") {
+          callback.call(this, argument(payload));
+        }
+      });
+    });
+
+    // Search events are also DOM events on the select, like the others
+    [EVENTS.QUERY, EVENTS.RESULTS].forEach((eventName) => {
+      this.on(eventName, (payload) => {
+        this.trigger(this.element, eventName, payload);
+      });
+    });
+
     // Follow a value set on the select by outside code that then fires a
     // native change. The change the component fires itself is skipped.
     this._nativeChangeHandler = () => {
@@ -818,7 +840,8 @@ class VanillaSmartSelect extends EventEmitter {
       .current()
       .find((item) => String(item.id) === String(id));
     if (selected) {
-      this.dataAdapter.unselect(selected);
+      // The item is going away, so this is not open to cancellation
+      this.dataAdapter.unselect(selected, true);
     }
 
     this.dataAdapter.removeItem(id);

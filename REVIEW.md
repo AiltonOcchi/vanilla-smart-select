@@ -591,7 +591,7 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Resolvido:** commit `430cc75` (branch `fix/packaging-and-init`). `detectBrowserLanguage()` devolve `"en"` sem `navigator`. Conferido também com `require` do build CJS após `delete globalThis.navigator`. Regressão em [init-robustness.test.js](__tests__/init-robustness.test.js).
 
-#### 43. Opções documentadas e nunca lidas
+#### 43. ✅ Opções documentadas e nunca lidas
 
 `dropdownParent`, `dropdownCssClass`, `dropdownAutoWidth`, `ariaLabel`, `ariaDescribedBy`, `onChange`, `onSelect`, `onUnselect`, `debug` aparecem em `defaults.js` e na documentação, sem nenhum uso em `src/`. `onInit` é usado e não está documentado nem em `defaults.js`.
 
@@ -601,7 +601,9 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Compat:** decisão (D5).
 
-#### 44. Eventos documentados e nunca emitidos
+**Resolvido:** decisão D5, na branch `feat/documented-options`. Implementados: `onChange(value)`, `onSelect(item)`, `onUnselect(item)` (com `this` = instância), `dropdownCssClass` e `dropdownParent` (elemento ou seletor; se não resolver, avisa no console e usa o padrão). `ariaLabel`/`ariaDescribedBy` já tinham sido implementados no item 34. `onInit` entrou em `defaults.js`. `dropdownAutoWidth` e `debug` continuam em `defaults.js` (remover seria mudança no bag `DEFAULTS`) e saem só da documentação. Testes em [__tests__/documented-options.test.js](__tests__/documented-options.test.js).
+
+#### 44. ✅ Eventos documentados e nunca emitidos
 
 `vs:selecting` e `vs:unselecting` constam em `constants/events.js` e na documentação; nenhum código os emite, então não há como cancelar uma seleção. `EVENTS.FOCUS` e `EVENTS.BLUR` também nunca são emitidos.
 
@@ -611,7 +613,9 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Compat:** decisão (D5).
 
-#### 52. `vs:query` e `vs:results` são documentados como eventos DOM, mas só existem no emitter interno
+**Resolvido:** decisão D5. `vs:selecting` e `vs:unselecting` são emitidos (DOM cancelável + emitter interno) em `DataAdapter.select()`/`unselect()`; `preventDefault()` cancela a ação sem disparar `vs:select`/`vs:unselect`/`vs:change`/`change`. `removeOption()` não é cancelável. Trocar a seleção em select simples não dispara `vs:unselecting` para o item anterior. Testes em [__tests__/documented-options.test.js](__tests__/documented-options.test.js).
+
+#### 52. ✅ `vs:query` e `vs:results` são documentados como eventos DOM, mas só existem no emitter interno
 
 Encontrado no lote 7. [API.md:655-680](API.md#L655-L680) e [README.md:658-664](README.md#L658-L664) mostram `element.addEventListener('vs:query', ...)` e `'vs:results'`. O código só chama `instance.emit(...)` para os dois ([DropdownAdapter.js](src/adapters/DropdownAdapter.js), [ResultsAdapter.js](src/adapters/ResultsAdapter.js)); nunca `trigger` no `<select>`.
 
@@ -620,6 +624,8 @@ Encontrado no lote 7. [API.md:655-680](API.md#L655-L680) e [README.md:658-664](R
 **Sugestão:** ver D5 (disparar também no DOM, que é aditivo, ou corrigir a documentação).
 
 **Compat:** decisão (D5).
+
+**Resolvido:** decisão D5. A instância reencaminha `vs:query` e `vs:results` como eventos DOM no `<select>`. Testes em [__tests__/documented-options.test.js](__tests__/documented-options.test.js).
 
 #### 53. A documentação manda importar o CSS por um caminho que o `exports` bloqueia
 

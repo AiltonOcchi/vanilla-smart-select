@@ -31,8 +31,12 @@ class Dropdown {
   render() {
     const theme = this.options.get("theme") || "default";
 
+    const customClass = this.options.get("dropdownCssClass");
+
     this.container = createElement("div", {
-      className: `vs-dropdown vs-container--${theme}`,
+      className:
+        `vs-dropdown vs-container--${theme}` +
+        (customClass ? ` ${customClass}` : ""),
       role: "listbox",
     });
 

@@ -53,6 +53,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `refresh()`: re-reads the options and the selection from the original `<select>` after you change it directly (options added or removed, value set without an event). Fires no event.
 - The component now follows `form.reset()`: it goes back to the initial selection together with the native `<select>`.
 - The component now follows a value set on the `<select>` by outside code that then dispatches a native `change` event (`select.value = 'b'; select.dispatchEvent(new Event('change', { bubbles: true }))`). No `vs:*` event is fired for it.
+- `onChange(value)`, `onSelect(item)` and `onUnselect(item)` callback options, called with the instance as `this`. They were documented but never called.
+- `vs:selecting` and `vs:unselecting` events, fired before an item is selected or unselected. Calling `preventDefault()` cancels the action. They were documented but never fired.
+- `vs:query` and `vs:results` are now also dispatched as DOM events on the `<select>`, as documented. Before, they only reached `instance.on(...)`.
+- `dropdownCssClass` option: extra CSS class(es) for the dropdown element.
+- `dropdownParent` option: an element or a selector where the dropdown is rendered. The parent must be a positioned element (`position: relative`, for example).
 
 ## [1.0.6] - 2026-08-15
 

@@ -8,6 +8,7 @@ import Dropdown from "../components/Dropdown.js";
 import SearchBox from "../components/SearchBox.js";
 import { EVENTS } from "../constants/events.js";
 import { debounce } from "../utils/debounce.js";
+import { querySelector } from "../utils/dom.js";
 
 class DropdownAdapter extends BaseAdapter {
   constructor(instance, options) {
@@ -54,7 +55,8 @@ class DropdownAdapter extends BaseAdapter {
     // Determine where to append dropdown
     // If inside a modal, append to modal (like Select2's dropdownParent)
     // This keeps the dropdown within Bootstrap's focus trap
-    const modalElement = this._findModalParent();
+    const customParent = this._resolveDropdownParent();
+    const modalElement = customParent || this._findModalParent();
     if (modalElement) {
       modalElement.appendChild(dropdownElement);
       this.dropdown.setPositionContext("modal", modalElement);
@@ -65,6 +67,35 @@ class DropdownAdapter extends BaseAdapter {
 
     // Bind events
     this._bindEvents();
+  }
+
+  /**
+   * Resolve the dropdownParent option (an element or a selector)
+   * @returns {HTMLElement|null} The parent, or null to use the default
+   * @private
+   */
+  _resolveDropdownParent() {
+    const option = this.options.get("dropdownParent");
+    if (!option) {
+      return null;
+    }
+
+    let parent = option;
+    if (typeof option === "string") {
+      try {
+        parent = querySelector(option);
+      } catch {
+        parent = null; // not a valid selector
+      }
+    }
+    if (parent instanceof HTMLElement) {
+      return parent;
+    }
+
+    console.warn(
+      "VanillaSmartSelect: dropdownParent did not resolve to an element; using the default parent",
+    );
+    return null;
   }
 
   /**

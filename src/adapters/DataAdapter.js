@@ -395,6 +395,9 @@ class DataAdapter extends BaseAdapter {
     const isMultiple = this.options.get("multiple");
 
     if (!isMultiple) {
+      if (!this._confirm(EVENTS.SELECTING, data)) {
+        return false;
+      }
       // Single select - clear previous selection
       this.selection = [data];
     } else {
@@ -428,6 +431,10 @@ class DataAdapter extends BaseAdapter {
           return false; // Selection failed - limit reached
         }
 
+        if (!this._confirm(EVENTS.SELECTING, data)) {
+          return false;
+        }
+
         this.selection.push(data);
       } else {
         // Item already selected
@@ -448,10 +455,36 @@ class DataAdapter extends BaseAdapter {
   }
 
   /**
+   * Announce an action that listeners may cancel with preventDefault()
+   * @param {string} eventName - Event name
+   * @param {Object} data - Item the action applies to
+   * @returns {boolean} False when a listener cancelled it
+   * @private
+   */
+  _confirm(eventName, data) {
+    const allowed = this.trigger(
+      this.$element,
+      eventName,
+      { data },
+      { cancelable: true },
+    );
+    if (allowed) {
+      this.emit(eventName, { data });
+    }
+    return allowed;
+  }
+
+  /**
    * Unselect an item
    * @param {Object} data - Item to unselect
+   * @param {boolean} [force] - Skip the cancelable vs:unselecting event
+   * @returns {boolean} False when a listener cancelled it
    */
-  unselect(data) {
+  unselect(data, force = false) {
+    if (!force && !this._confirm(EVENTS.UNSELECTING, data)) {
+      return false;
+    }
+
     this.selection = this.selection.filter((item) => item.id !== data.id);
 
     // Update element
@@ -462,6 +495,8 @@ class DataAdapter extends BaseAdapter {
     this.emit(EVENTS.CHANGE, { value: this.getValue() });
     this.trigger(this.$element, EVENTS.UNSELECT, { data });
     this.trigger(this.$element, EVENTS.CHANGE, { value: this.getValue() });
+
+    return true;
   }
 
   /**
