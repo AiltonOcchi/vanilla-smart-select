@@ -26,6 +26,23 @@ class VanillaSmartSelect extends EventEmitter {
       throw new Error("Invalid element provided to VanillaSmartSelect");
     }
 
+    // Validate everything that can be rejected before touching the
+    // element, so a failed init leaves it (and any instance already
+    // running on it) exactly as it was.
+    if (this.element.tagName !== "SELECT") {
+      throw new Error(
+        "VanillaSmartSelect must be initialized on a <select> element",
+      );
+    }
+    if (!this.element.parentNode) {
+      throw new Error(
+        "VanillaSmartSelect requires the <select> to have a parent element",
+      );
+    }
+
+    // Initialize options (throws on invalid options)
+    this.options = new Options(options);
+
     // Hide original select to prevent FOUC (Flash of Unstyled Content)
     this.element.setAttribute("data-vs-initializing", "true");
 
@@ -34,9 +51,6 @@ class VanillaSmartSelect extends EventEmitter {
       this.element._vanillaSmartSelect.destroy();
     }
     this.element._vanillaSmartSelect = this;
-
-    // Initialize options
-    this.options = new Options(options);
 
     // State
     this.isDisabled = false;
@@ -82,13 +96,6 @@ class VanillaSmartSelect extends EventEmitter {
    * @private
    */
   _init() {
-    // Verify element is a select element
-    if (this.element.tagName !== "SELECT") {
-      throw new Error(
-        "VanillaSmartSelect must be initialized on a <select> element",
-      );
-    }
-
     // Check if already initialized
     if (this._isInitialized) {
       return;
