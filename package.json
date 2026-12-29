@@ -31,9 +31,10 @@
     "test:watch": "jest --watch",
     "test:types": "tsc -p types",
     "test:browser": "playwright test",
-    "lint": "eslint src __tests__ e2e",
+    "lint": "eslint src __tests__ e2e scripts",
     "format": "prettier --write \"src/**/*.js\"",
     "serve": "http-server -p 8080",
+    "release:version": "node scripts/release-version.js",
     "prepublishOnly": "npm run build"
   },
   "keywords": [

@@ -21,6 +21,11 @@ export default [
     }
   },
   {
+    // Command-line scripts report their progress on stdout
+    files: ['scripts/**/*.js'],
+    rules: { 'no-console': 'off' }
+  },
+  {
     ignores: ['dist/**', 'node_modules/**', 'examples/**', 'examples-bootstrap/**']
   }
 ];

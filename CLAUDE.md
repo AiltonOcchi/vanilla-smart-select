@@ -57,6 +57,7 @@ examples/, examples-bootstrap/   # Demos HTML estáticos servidos via `npm run s
 | `npm run lint`     | ESLint sobre `src/`, `__tests__/` e `e2e/`.                              |
 | `npm run format`   | Prettier write sobre `src/**/*.js`.                                      |
 | `npm run serve`    | `http-server` na porta 8080 — usado para abrir `examples/` no navegador. |
+| `npm run release:version -- x.y.z` | Prepara um release: versão, referências, CHANGELOG, build e cópias em `docs/` (ver "Fluxo de release"). |
 | `npm run prepublishOnly` | Roda `build` automaticamente antes do `npm publish`.               |
 
 ## Convenções
@@ -86,4 +87,4 @@ examples/, examples-bootstrap/   # Demos HTML estáticos servidos via `npm run s
 
 ## Fluxo de release
 
-Manual, sem scripts `version`/`release`: bump de `version` no `package.json` + entrada no [CHANGELOG.md](CHANGELOG.md) (formato Keep a Changelog) + `npm run build` num commit `chore: release x.y.z`, seguido de `npm publish`. O `dist/` é versionado no git, então o rebuild entra no commit de release.
+`npm run release:version -- x.y.z` ([scripts/release-version.js](scripts/release-version.js)) prepara tudo o que carrega o número da versão: `package.json`/`package-lock.json`, referências no site (`docs/`), READMEs e `src/index.js` (links de CDN, rótulos `vX.Y.Z`, `@version`), a seção `[Unreleased]` do [CHANGELOG.md](CHANGELOG.md) (vira `[x.y.z] - data`), o build e as cópias do build minificado em `docs/js` e `docs/css`. `--dry-run` só mostra o que mudaria. O script **não** commita, cria tag, envia ou publica: depois dele, revisar, rodar as verificações, commitar como `chore: release x.y.z` e seguir com tag, `npm publish` e push. O `dist/` é versionado no git, então o rebuild entra no commit de release.
