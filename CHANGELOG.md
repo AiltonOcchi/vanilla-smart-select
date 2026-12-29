@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AJAX: pressing <kbd>Enter</kbd> while a search is still waiting for its response no longer selects an item from the previous search.
 - AJAX: a custom `transport` that returns a plain promise, without an `abort()` method, no longer breaks. Before, a second search started while the first was pending (and `destroy()` with a pending request) threw `abort is not a function`.
 - AJAX: starting a third search now aborts the second one. The reference to the request in flight was lost when an earlier, aborted request settled.
+- The selected item is now marked in the results list (`aria-selected="true"`, which the default theme styles with a light background). The attribute used to reflect only the state the option had when it was loaded, so selecting, unselecting or clearing never updated it.
+- With `tags: true`, clicking the "create tag" row now creates and selects the tag. Previously only <kbd>Enter</kbd> worked; the click did nothing.
 
 ## [1.0.6] - 2026-08-15
 

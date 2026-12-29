@@ -425,7 +425,7 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 ### 🟡 Importante
 
-#### 30. Clicar em "criar tag" não faz nada
+#### 30. ✅ Clicar em "criar tag" não faz nada
 
 [src/adapters/ResultsAdapter.js:97-106](src/adapters/ResultsAdapter.js#L97-L106) procura o item clicado em `dataAdapter.query()`, onde a tag ainda não existe.
 
@@ -434,6 +434,8 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 **Sugestão:** resolver o item clicado pelo índice em `flatResults`, como o teclado faz. Depende do item 24 para a tag chegar ao formulário.
 
 **Compat:** patch.
+
+**Resolvido:** commit `01f420d` (branch `fix/results-selection-state`). O clique resolve o item por `flatResults`, como o Enter. A tag selecionada continua sem `<option>` no `<select>` nativo: isso é o item 24. Regressão em [results-selection-state.test.js](__tests__/results-selection-state.test.js).
 
 #### 31. `clear()` inconsistente com `select()`/`unselect()`
 
@@ -475,7 +477,7 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Compat:** minor.
 
-#### 35. `aria-selected` nunca é atualizado
+#### 35. ✅ `aria-selected` nunca é atualizado
 
 [src/components/ResultsList.js:112](src/components/ResultsList.js#L112) usa `item.selected`, copiado no carregamento e nunca alterado.
 
@@ -484,6 +486,8 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 **Sugestão:** derivar `aria-selected` da seleção atual do `DataAdapter` a cada render.
 
 **Compat:** patch (muda o visual: o item selecionado passa a aparecer marcado).
+
+**Resolvido:** commit `01f420d` (branch `fix/results-selection-state`). `ResultsList.setSelectedIds()` recebe a seleção atual e atualiza as linhas no lugar, sem re-render; `ResultsAdapter` sincroniza em `SELECT`, `UNSELECT` e `CLEAR`. Regressão em [results-selection-state.test.js](__tests__/results-selection-state.test.js).
 
 #### 36. ✅ `transport` customizado sem `.abort` quebra a segunda busca
 
