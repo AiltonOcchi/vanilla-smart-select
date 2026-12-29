@@ -182,7 +182,10 @@ class AjaxAdapter extends BaseAdapter {
     const normalized = {
       ...item, // Keep all custom properties
       id: item.id !== undefined ? item.id : item.text,
-      text: item.text || "",
+      // Always a string, so rendering and search can rely on it. The id
+      // fallback above keeps the original value.
+      text:
+        item.text === undefined || item.text === null ? "" : String(item.text),
       disabled: item.disabled || false,
       selected: item.selected || false,
     };

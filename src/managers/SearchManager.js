@@ -47,7 +47,9 @@ class SearchManager {
 
     // Normalize search term and item text
     const normalizedTerm = removeDiacritics(term.toLowerCase());
-    const normalizedText = removeDiacritics(item.text.toLowerCase());
+    const normalizedText = removeDiacritics(
+      String(item.text ?? "").toLowerCase(),
+    );
 
     // Check matching strategy
     const matchStrategy = this.options.get("matchStrategy") || "contains";
