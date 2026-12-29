@@ -693,6 +693,24 @@ Encontrado ao escrever os testes do lote 4. [src/styles/vanilla-smart-select.css
 
 ### Plano de correção em lotes
 
+**Estado (2026-12-29)**
+
+Feito, em branches locais empilhadas a partir de `main` (nada enviado ao remoto, sem bump de versão, `dist/` não regenerado):
+
+| Ordem | Branch | Itens |
+|---|---|---|
+| 1 | `test/characterization-suite` | lote 4 |
+| 2 | `fix/disabled-and-keyboard-loop` | 25, 28, 29, 39 |
+| 3 | `fix/search-debounce` | 26, 37 |
+| 4 | `fix/ajax-pagination` | 27, 36, 50 |
+| 5 | `fix/results-selection-state` | 30, 35 |
+| 6 | `fix/a11y-accessible-name` | 34 |
+| 7 | `fix/packaging-and-init` | 41, 42, 46, 48, 53 (doc), item 13 da 1ª rodada |
+
+Cada branch contém as anteriores; `fix/packaging-and-init` tem tudo. Suíte: 288 testes (eram 26).
+
+Parado, aguardando decisão: 24, 31, 32, 38 (D1–D4), 33 (D11), 40 (D10), 43, 44, 52 (D5), 45 (D8), 47 (D9), 53 no `package.json` (D7). Sem decisão, mas não feitos: 49 (precisa de navegador real), 51 (exige comparar os CSS antes de remover ou importar) e os itens 6, 9, 10, 11 e 12 da primeira rodada.
+
 **Regras para não quebrar o que funciona**
 
 1. Um lote por branch e PR; nunca dois lotes no mesmo PR.
