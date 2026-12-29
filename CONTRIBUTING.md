@@ -220,7 +220,7 @@ vanilla-smart-select/
 │   │   ├── debounce.js
 │   │   └── uid.js
 │   └── styles/
-│       └── core.css               # Main styles
+│       └── vanilla-smart-select.css  # The stylesheet (build entry)
 ├── dist/                          # Built files (generated)
 ├── docs/                          # Documentation
 └── tests/                         # Test files

@@ -27,7 +27,7 @@ src/
   constants/            # events.js, aria.js, keys.js, defaults.js
   i18n/                 # en.js, es.js, pt-BR.js, index.js (com auto-detecção)
   utils/                # dom, debounce, decorators, diacritics, template, validation
-  styles/               # core.css, themes/, vanilla-smart-select.css (entry)
+  styles/               # vanilla-smart-select.css (único CSS, entry do build)
 __tests__/              # Testes Jest (jsdom) + setup.js
 dist/                   # GERADO pelo Rollup — não editar
 docs/                   # Documentação do projeto
