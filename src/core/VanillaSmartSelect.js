@@ -535,6 +535,11 @@ class VanillaSmartSelect extends EventEmitter {
     // Set data
     if (this.dataAdapter) {
       this.dataAdapter.setData(data);
+
+      // Show the new data in the list (remote results are not replaced)
+      if (this.resultsAdapter && !this.ajaxAdapter) {
+        this.resultsAdapter.update(this.resultsAdapter.currentSearchTerm || "");
+      }
     }
     return this;
   }

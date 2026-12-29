@@ -602,3 +602,31 @@ describe('first round, item 9 — the list follows the order of the HTML', () =>
     expect(resultIds(select)).toEqual(['first', 'g1', 'middle', 'h1', 'last']);
   });
 });
+
+describe('item 55 — data(array) replaces the list', () => {
+  test('the results list shows the new data', () => {
+    const select = mountSelect('', { name: 'field' });
+    const instance = createInstance(select, { data: DATA });
+    instance.open();
+
+    instance.data([
+      { id: 7, text: 'Seven' },
+      { id: 8, text: 'Eight' }
+    ]);
+
+    expect(resultIds(select)).toEqual(['7', '8']);
+    instance.select(8);
+    expect(submitted(select)).toEqual(['8']);
+  });
+
+  test('upgrade safety: the current selection is kept', () => {
+    const select = mountSelect('', { name: 'field' });
+    const instance = createInstance(select, { data: DATA });
+    instance.select(2);
+
+    instance.data([{ id: 7, text: 'Seven' }]);
+
+    expect(instance.val()).toBe(2);
+    expect(submitted(select)).toEqual(['2']);
+  });
+});
