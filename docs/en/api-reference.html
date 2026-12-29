@@ -124,7 +124,8 @@ select.val('2');
 // Set values (multiple)
 select.val(['1', '3', '5']);
 
-// Returns null if nothing is selected
+// Returns null if nothing is selected (an option with value="" counts as nothing)
+// In a multiple select it returns an array ([] when empty)
 </code></pre>
 
           <h3><code>getSelected()</code></h3>
@@ -178,6 +179,12 @@ select.data([
           <h3><code>removeOption(id)</code></h3>
           <p>Removes an option by ID.</p>
           <pre><code class="language-javascript">select.removeOption('99');</code></pre>
+
+          <h3><code>refresh()</code></h3>
+          <p>Reads the options and the selection again from the <code>&lt;select&gt;</code>. Call it after changing the element directly (adding or removing <code>&lt;option&gt;</code>, setting <code>value</code>). A <code>form.reset()</code> and a native <code>change</code> event are followed automatically.</p>
+          <pre><code class="language-javascript">const el = document.querySelector('#select');
+el.add(new Option('New', 'new'));
+select.refresh();</code></pre>
         </section>
 
         <section>
@@ -188,8 +195,9 @@ select.data([
           <pre><code class="language-javascript">select.open();</code></pre>
 
           <h3><code>close()</code></h3>
-          <p>Closes the dropdown.</p>
-          <pre><code class="language-javascript">select.close();</code></pre>
+          <p>Closes the dropdown. Focus returns to the select; pass <code>{ focus: false }</code> to leave it where it is.</p>
+          <pre><code class="language-javascript">select.close();
+select.close({ focus: false });</code></pre>
 
           <h3><code>toggle()</code></h3>
           <p>Toggles between open and closed.</p>
@@ -250,8 +258,10 @@ select.data([
           <h2>Internationalization</h2>
 
           <h3><code>updateLanguage(language)</code></h3>
-          <p>Updates language messages dynamically.</p>
-          <pre><code class="language-javascript">select.updateLanguage({
+          <p>Updates language messages dynamically. Accepts a language code (<code>'en'</code>, <code>'pt-BR'</code>, <code>'es'</code>) or an object with the messages to replace.</p>
+          <pre><code class="language-javascript">select.updateLanguage('es');
+
+select.updateLanguage({
   noResults: 'No results found',
   searching: 'Searching...',
   searchPlaceholder: 'Type to search...'
@@ -286,6 +296,20 @@ select.off('vs:select', myHandler); // Removes the listener</code></pre>
         </section>
 
         <section>
+          <h2>TypeScript</h2>
+          <p>Type definitions are included in the package; no <code>@types</code> package is needed.</p>
+          <pre><code class="language-javascript">import VanillaSmartSelect, { type VanillaSmartSelectOptions } from 'vanilla-smart-select';
+
+const options: VanillaSmartSelectOptions = { placeholder: 'Pick one', allowClear: true };
+const select = new VanillaSmartSelect('#select', options);</code></pre>
+        </section>
+
+        <section>
+          <h2>Form submission</h2>
+          <p>The original <code>&lt;select&gt;</code> stays in the page and is what the form submits. For items that have no <code>&lt;option&gt;</code> in the HTML (the <code>data</code> option, AJAX results, tags), the library adds an <code>&lt;option data-vs-generated&gt;</code> when the item is selected, so the value is submitted and <code>required</code> works.</p>
+        </section>
+
+        <section>
           <h2>Properties</h2>
           <table class="api-table">
             <thead>
@@ -306,6 +330,11 @@ select.off('vs:select', myHandler); // Removes the listener</code></pre>
                 <td><code>container</code></td>
                 <td>HTMLElement</td>
                 <td>Main container element of the plugin</td>
+              </tr>
+              <tr>
+                <td><code>isDisabled</code></td>
+                <td>Boolean</td>
+                <td>Whether the component is disabled</td>
               </tr>
             </tbody>
           </table>

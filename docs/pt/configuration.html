@@ -104,8 +104,8 @@
               <tr>
                 <td><code>width</code></td>
                 <td>String</td>
-                <td><code>'resolve'</code></td>
-                <td>Largura do elemento ('100%', '300px', 'resolve', 'element')</td>
+                <td><code>'100%'</code></td>
+                <td>Largura do componente, como valor CSS ('100%', '300px')</td>
               </tr>
               <tr>
                 <td><code>containerCssClass</code></td>
@@ -118,6 +118,12 @@
                 <td>String</td>
                 <td><code>''</code></td>
                 <td>Classes CSS adicionais para o dropdown</td>
+              </tr>
+              <tr>
+                <td><code>dropdownParent</code></td>
+                <td>HTMLElement | String</td>
+                <td><code>null</code></td>
+                <td>Elemento (ou seletor) que recebe o dropdown. Por padrão ele vai para o <code>&lt;body&gt;</code>, ou para o <code>.modal</code>, elemento <code>role="dialog"</code> ou <code>&lt;dialog&gt;</code> que envolve o select</td>
               </tr>
             </tbody>
           </table>
@@ -296,7 +302,17 @@
               <tr>
                 <td><code>ajax.cache</code></td>
                 <td>Boolean</td>
-                <td>Habilita cache de requisições (padrão: true)</td>
+                <td>Habilita cache de requisições (padrão: false)</td>
+              </tr>
+              <tr>
+                <td><code>ajax.headers</code></td>
+                <td>Object</td>
+                <td>Cabeçalhos enviados com a requisição</td>
+              </tr>
+              <tr>
+                <td><code>ajax.transport</code></td>
+                <td>Function</td>
+                <td>Substitui o <code>fetch</code> padrão: <code>(params, config) =&gt; Promise</code>. O método <code>abort()</code> na promise devolvida é opcional</td>
               </tr>
             </tbody>
           </table>
@@ -401,8 +417,8 @@
               <tr>
                 <td><code>language</code></td>
                 <td>Object | String</td>
-                <td><code>'auto'</code></td>
-                <td>Objeto de idioma ou código ('en', 'pt-BR', 'es', 'auto')</td>
+                <td>idioma do navegador</td>
+                <td>Código de idioma ('en', 'pt-BR', 'es') ou um objeto com as mensagens a substituir. Sem a opção, o idioma do navegador é detectado (inglês quando não está disponível)</td>
               </tr>
             </tbody>
           </table>
@@ -440,6 +456,11 @@
             </thead>
             <tbody>
               <tr>
+                <td><code>onInit</code></td>
+                <td>Function</td>
+                <td>Chamado uma vez, quando o componente está pronto</td>
+              </tr>
+              <tr>
                 <td><code>onOpen</code></td>
                 <td>Function</td>
                 <td>Chamado quando o dropdown abre</td>
@@ -452,17 +473,17 @@
               <tr>
                 <td><code>onChange</code></td>
                 <td>Function</td>
-                <td>Chamado quando o valor muda</td>
+                <td>Chamado quando o valor muda. Recebe o novo valor</td>
               </tr>
               <tr>
                 <td><code>onSelect</code></td>
                 <td>Function</td>
-                <td>Chamado quando um item é selecionado</td>
+                <td>Chamado quando um item é selecionado. Recebe o item</td>
               </tr>
               <tr>
                 <td><code>onUnselect</code></td>
                 <td>Function</td>
-                <td>Chamado quando um item é desselecionado</td>
+                <td>Chamado quando um item é desselecionado. Recebe o item</td>
               </tr>
               <tr>
                 <td><code>onClear</code></td>
@@ -475,8 +496,8 @@
   onChange: function() {
     console.log('Valor mudou:', this.val());
   },
-  onSelect: function(e) {
-    console.log('Item selecionado:', e.detail);
+  onSelect: function(item) {
+    console.log('Item selecionado:', item.id, item.text);
   }
 });</code></pre>
           <p><strong>Nota:</strong> Callbacks são equivalentes a eventos. Use <code>select.on()</code> para maior flexibilidade.</p>
