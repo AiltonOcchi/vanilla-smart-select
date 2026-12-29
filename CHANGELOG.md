@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Typing in the search box and pressing <kbd>Enter</kbd> before the search delay elapsed (250 ms by default) selected the item that was highlighted *before* typing. <kbd>Enter</kbd> now runs the pending search first and selects its first match. With AJAX, where results arrive later, it sends the request right away and selects nothing.
 - Closing the dropdown (<kbd>Esc</kbd>, <kbd>Tab</kbd>, `close()`) or selecting an item in a multiple select while a search was still waiting for the delay no longer leaves the list filtered by a term that is no longer in the search box.
 - Items whose `text` is a number (e.g. `{ id: 1, text: 2024 }`) are now rendered and searchable. Previously they showed up as empty rows and searching logged a `TypeError`. `text` is always exposed as a string in the item objects.
+- AJAX: reopening the dropdown after loading more pages (infinite scroll) no longer shows only the last page loaded. Every search that is not a "load more" starts from page 1 again, and reopening searches for the (empty) term shown in the search box instead of the term typed before closing.
+- AJAX: selecting or unselecting an item no longer sends an extra request. In a multiple select with an empty search box, the pages already loaded stay in place after each selection.
+- AJAX: the highlighted item is kept when another page is appended, so keyboard navigation continues from where it was instead of jumping back to the top.
+- AJAX: a page that fails to load during infinite scroll can be retried by scrolling again. Previously pagination stopped until the search term changed.
+- AJAX: when a search fails, the "results could not be loaded" message is now actually visible. It used to be replaced immediately by "no results found". It stays until the next search; after a failed "load more" it still disappears after 5 seconds.
+- AJAX: pressing <kbd>Enter</kbd> while a search is still waiting for its response no longer selects an item from the previous search.
+- AJAX: a custom `transport` that returns a plain promise, without an `abort()` method, no longer breaks. Before, a second search started while the first was pending (and `destroy()` with a pending request) threw `abort is not a function`.
+- AJAX: starting a third search now aborts the second one. The reference to the request in flight was lost when an earlier, aborted request settled.
 
 ## [1.0.6] - 2026-08-15
 

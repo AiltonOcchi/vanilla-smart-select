@@ -377,9 +377,9 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Compat:** patch.
 
-**Resolvido:** commit `742b4d9` (lote 6). Enter antecipa a busca pendente (`debounce().flush()`); `close()`, `destroy()` e a seleção em multi-select a cancelam. Em AJAX, Enter com busca pendente envia a requisição e não seleciona. O default de `searchDelay` não mudou. Regressão em [search-debounce.test.js](__tests__/search-debounce.test.js). **Resíduo:** em AJAX, Enter com a requisição já enviada e ainda sem resposta continua selecionando o destaque da busca anterior; tratar no lote 7.
+**Resolvido:** commit `742b4d9` (lote 6). Enter antecipa a busca pendente (`debounce().flush()`); `close()`, `destroy()` e a seleção em multi-select a cancelam. Em AJAX, Enter com busca pendente envia a requisição e não seleciona. O default de `searchDelay` não mudou. Regressão em [search-debounce.test.js](__tests__/search-debounce.test.js). **Resíduo:** em AJAX, Enter com a requisição já enviada e ainda sem resposta continua selecionando o destaque da busca anterior; resolvido no lote 7 (`ResultsAdapter.isSearchPending()`).
 
-#### 27. Paginação AJAX se perde ao reabrir ou selecionar
+#### 27. ✅ Paginação AJAX se perde ao reabrir ou selecionar
 
 [src/adapters/ResultsAdapter.js:252-256](src/adapters/ResultsAdapter.js#L252-L256) só zera `currentPage` quando o termo muda.
 
@@ -393,6 +393,8 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 **Sugestão:** toda chamada sem `append` recomeça da página 1; não refazer a busca remota em `SELECT`/`UNSELECT` (basta re-renderizar o que já está acumulado); preservar o destaque em modo `append`; em erro de página, restaurar `currentPage` e `hasMore`. Absorve o item 8 da primeira rodada.
 
 **Compat:** patch.
+
+**Resolvido:** commit `66722d7` (lote 7). Toda requisição que não é `loadMore` recomeça da página 1; reabrir busca o termo que está na caixa de busca; `SELECT`/`UNSELECT` não refazem a busca remota; o destaque sobrevive ao `loadMore`; página que falha mantém as já carregadas e pode ser repetida. Resolve também o item 8 da primeira rodada. Regressão em [ajax-pagination.test.js](__tests__/ajax-pagination.test.js).
 
 #### 28. ✅ Itens desabilitados podem ser selecionados
 
@@ -483,7 +485,7 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Compat:** patch (muda o visual: o item selecionado passa a aparecer marcado).
 
-#### 36. `transport` customizado sem `.abort` quebra a segunda busca
+#### 36. ✅ `transport` customizado sem `.abort` quebra a segunda busca
 
 [src/adapters/AjaxAdapter.js:56-58](src/adapters/AjaxAdapter.js#L56-L58) chama `this.currentRequest.abort()` sem verificar. [API.md:808](API.md#L808) documenta só `=> Promise`.
 
@@ -496,6 +498,8 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 **Sugestão:** chamar `abort` só se for função; zerar `currentRequest` apenas se ainda for a mesma requisição.
 
 **Compat:** patch.
+
+**Resolvido:** commit `5c14260` (lote 7). `abort()` passou a ser opcional; `currentRequest` só é zerado pela própria requisição; rejeição sem objeto de erro não lança mais. Regressão em [ajax-transport.test.js](__tests__/ajax-transport.test.js). **Resíduo:** uma requisição não abortável que responde depois de superada ainda emite `vs:ajaxSuccess` e pode esconder o "carregando" da requisição mais nova.
 
 #### 37. ✅ `text` numérico renderiza linha em branco e quebra a busca
 
@@ -583,6 +587,16 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Compat:** decisão (D5).
 
+#### 52. `vs:query` e `vs:results` são documentados como eventos DOM, mas só existem no emitter interno
+
+Encontrado no lote 7. [API.md:655-680](API.md#L655-L680) e [README.md:658-664](README.md#L658-L664) mostram `element.addEventListener('vs:query', ...)` e `'vs:results'`. O código só chama `instance.emit(...)` para os dois ([DropdownAdapter.js](src/adapters/DropdownAdapter.js), [ResultsAdapter.js](src/adapters/ResultsAdapter.js)); nunca `trigger` no `<select>`.
+
+**Evidência (leitura):** nenhum `trigger(..., EVENTS.QUERY` ou `EVENTS.RESULTS` em `src/`. Funcionam apenas via `instance.on(...)`.
+
+**Sugestão:** ver D5 (disparar também no DOM, que é aditivo, ou corrigir a documentação).
+
+**Compat:** decisão (D5).
+
 #### 45. Tamanho anunciado desatualizado
 
 **Evidência (confirmado):** `dist/vanilla-smart-select.min.js` tem 17,7 KB gzip (66 KB minificado); o README anuncia ~15 KB. A tabela de diacríticos responde por boa parte.
@@ -627,7 +641,7 @@ Sem reprodução, porque jsdom não calcula layout:
 - [src/adapters/DropdownAdapter.js:74-94](src/adapters/DropdownAdapter.js#L74-L94): `<dialog>` nativo sem `role="dialog"` não é detectado; aberto com `showModal()`, o dropdown anexado ao `body` fica atrás da top layer.
 - [src/managers/AccessibilityManager.js:150-152](src/managers/AccessibilityManager.js#L150-L152): ids `vs-result-N` não são únicos por instância. Com busca ativa não colidiu (o `close()` re-renderiza a lista); em `searchable: false` a lista não é re-renderizada e a colisão é possível.
 
-#### 50. A mensagem de erro de AJAX nunca fica visível
+#### 50. ✅ A mensagem de erro de AJAX nunca fica visível
 
 Encontrado ao escrever os testes do lote 4. Em falha, `AjaxAdapter` emite `AJAX_ERROR` (que insere `.vs-results__error` via [ResultsAdapter.showError](src/adapters/ResultsAdapter.js#L750-L787)) e em seguida resolve com `{results: []}`. O `.then` de [_updateWithAjax](src/adapters/ResultsAdapter.js#L290-L293) chama `results.update([])`, que esvazia o contêiner e apaga a mensagem recém-inserida.
 
@@ -636,6 +650,8 @@ Encontrado ao escrever os testes do lote 4. Em falha, `AjaxAdapter` emite `AJAX_
 **Sugestão:** em erro, não renderizar a lista vazia por cima da mensagem (o `AjaxAdapter` precisa sinalizar a falha em vez de devolver um resultado vazio indistinguível de sucesso). Tratar junto com o item 27.
 
 **Compat:** patch.
+
+**Resolvido:** commit `66722d7` (lote 7). `AjaxAdapter.query()` devolve `failed: true` em falha; `ResultsAdapter` mostra a mensagem de erro no lugar da lista (sem expirar, enquanto for o único conteúdo). Em falha de `loadMore` a mensagem continua expirando em 5 s. Regressão em [ajax-pagination.test.js](__tests__/ajax-pagination.test.js).
 
 #### 51. `core.css` e `themes/default.css` não entram no build
 
@@ -665,10 +681,10 @@ Encontrado ao escrever os testes do lote 4. [src/styles/vanilla-smart-select.css
 | 4 ✅ | Rede de segurança: testes de caracterização do que funciona hoje e um teste que carrega os builds de `dist/`. Nenhuma mudança em `src/`. Ver "Lote 4" abaixo. | — | — |
 | 5 ✅ | Críticos isolados (branch `fix/disabled-and-keyboard-loop`) | 25, 28, 29, 39 | 1.0.7 |
 | 6 ✅ | Busca (branch `fix/search-debounce`) | 26, 37 | 1.0.7 |
-| 7 | AJAX | 27, 36, 50 (+ item 8 da 1ª rodada) | 1.0.7 |
+| 7 ✅ | AJAX (branch `fix/ajax-pagination`) | 27, 36, 50 (+ item 8 da 1ª rodada) | 1.0.7 |
 | 8 | Sincronização do `<select>` nativo | 24, 30, 31, 32, 38, 47 (+ itens 9 e 10 da 1ª rodada) | 1.1.0 |
 | 9 | Sincronização externa e acessibilidade | 33, 34, 35 | 1.1.0 |
-| 10 | Empacotamento e documentação | 40–45, 51 | 1.1.0 |
+| 10 | Empacotamento e documentação | 40–45, 51, 52 | 1.1.0 |
 | 11 | Menores e verificação em navegador | 46, 48, 49 (+ itens 6, 11, 12, 13 da 1ª rodada) | 1.1.x |
 
 O lote 4 vem primeiro porque hoje só existem 26 testes de regressão pontual: sem ele não há como saber se uma correção quebrou um fluxo que funcionava. O lote 8 é o maior e o único que muda o DOM visível ao integrador; por isso fica depois dos lotes de correção pura e depende de D1–D4.
@@ -701,7 +717,7 @@ Como usar nos próximos lotes:
 - **D2 (item 31):** `clear()` passa a emitir `vs:change`? Listeners existentes passam a ser chamados em mais um caso.
 - **D3 (item 31):** em select simples sem option vazia, `clear()` deve inserir uma option vazia, ou recusar a limpeza?
 - **D4 (item 38):** `multiple: true` em `<select>` simples deve definir `element.multiple = true`, ou só avisar com `console.warn`?
-- **D5 (itens 43, 44):** para cada opção e evento não implementado, implementar ou retirar da documentação? Retirar de `defaults.js` ou de `constants/events.js` é breaking.
+- **D5 (itens 43, 44, 52):** para cada opção e evento não implementado, implementar ou retirar da documentação? Retirar de `defaults.js` ou de `constants/events.js` é breaking.
 - **D6:** confirmar as releases da tabela (1.0.7 para os lotes 5–7, 1.1.0 para 8–10).
 
 ---
