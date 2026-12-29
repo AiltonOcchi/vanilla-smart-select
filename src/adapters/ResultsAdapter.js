@@ -56,7 +56,21 @@ class ResultsAdapter extends BaseAdapter {
     this._bindEvents();
 
     // Initial render
+    this._syncSelectedState();
     this.update();
+  }
+
+  /**
+   * Pass the current selection on to the results list, so each row's
+   * aria-selected reflects it
+   * @private
+   */
+  _syncSelectedState() {
+    if (!this.dataAdapter) return;
+
+    this.results.setSelectedIds(
+      this.dataAdapter.current().map((item) => item.id),
+    );
   }
 
   /**
@@ -95,9 +109,15 @@ class ResultsAdapter extends BaseAdapter {
         return;
       }
 
-      // Find the item (search recursively in groups)
-      const allResults = this.dataAdapter.query({ term: "" });
-      const item = this._findItemById(allResults, id);
+      // The rendered row maps to an entry of the rendered list. This also
+      // covers rows that are not part of the data, such as a "create tag"
+      // row. Fall back to looking the id up in the data.
+      const rendered = this.results.flatResults || [];
+      const renderedItem = rendered[parseInt(resultEl.dataset.index, 10)];
+      const item =
+        renderedItem && String(renderedItem.id) === id
+          ? renderedItem
+          : this._findItemById(this.dataAdapter.query({ term: "" }), id);
 
       if (item) {
         // Prevent default to avoid any unwanted behavior
@@ -143,15 +163,21 @@ class ResultsAdapter extends BaseAdapter {
     // A selection change re-renders the local list. Remote results do not
     // depend on the selection, so there is nothing to fetch again.
     this.instance.on(EVENTS.SELECT, () => {
+      this._syncSelectedState();
       if (!this.ajaxAdapter) {
         this.update();
       }
     });
 
     this.instance.on(EVENTS.UNSELECT, () => {
+      this._syncSelectedState();
       if (!this.ajaxAdapter) {
         this.update();
       }
+    });
+
+    this.instance.on(EVENTS.CLEAR, () => {
+      this._syncSelectedState();
     });
 
     // Listen to selection limit reached
