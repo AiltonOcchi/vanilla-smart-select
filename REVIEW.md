@@ -157,7 +157,7 @@ Critérios de implementação:
 
 ---
 
-### 9. `loadFromElement` reordena options/optgroups: grupos sempre vêm antes
+### 9. ✅ `loadFromElement` reordena options/optgroups: grupos sempre vêm antes
 
 [DataAdapter.js:38-81](src/adapters/DataAdapter.js#L38-L81) processa **primeiro** todos os `<optgroup>` e **depois** todas as `<option>` standalone. Se o HTML tiver standalone antes de optgroup, a ordem é invertida na renderização.
 
@@ -165,9 +165,11 @@ Critérios de implementação:
 
 **Sugestão:** Iterar `this.$element.children` em ordem de documento e tratar cada nó conforme `tagName`.
 
+**Resolvido** na branch `feat/native-select-sync`. `loadFromElement` percorre `select.children` em ordem de documento. Teste em [__tests__/native-select-sync.test.js](__tests__/native-select-sync.test.js) ("the list follows the order of the HTML"). **Mudança visível:** selects que misturam options soltas e optgroups passam a listar na ordem do HTML.
+
 ---
 
-### 10. `addOption` muta o array retornado por `query()`
+### 10. ✅ `addOption` muta o array retornado por `query()`
 
 [VanillaSmartSelect.js:639-659](src/core/VanillaSmartSelect.js#L639-L659):
 
@@ -182,6 +184,8 @@ this.dataAdapter.setData(currentData);
 **Impacto:** Acoplamento por referência mutável — bug latente quando alguém otimizar `setData` ou usuário fizer comparação por igualdade de array.
 
 **Sugestão:** `query()` retornar cópia, ou `addOption` usar `[...current, option]`.
+
+**Resolvido** na branch `feat/native-select-sync`. `addOption()` usa `DataAdapter.addItem()`, que cria um array novo. Teste em [__tests__/native-select-sync.test.js](__tests__/native-select-sync.test.js).
 
 ---
 
@@ -339,7 +343,7 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 ### 🔴 Crítico
 
-#### 24. `<select>` nativo não é sincronizado quando o item não tem `<option>`
+#### 24. ✅ `<select>` nativo não é sincronizado quando o item não tem `<option>`
 
 [src/adapters/DataAdapter.js:298-315](src/adapters/DataAdapter.js#L298-L315) só marca `selected` em options que já existem. Com `data: [...]`, AJAX, tags ou `addOption()` não existe `<option>` correspondente.
 
@@ -350,6 +354,8 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 **Sugestão:** criar e remover `<option>` para itens sem elemento (marcados com um data attribute `data-vs-*` para distinguir dos originais). Em AJAX, manter options só para os itens selecionados. Honrar `selected: true` de `data` no init.
 
 **Compat:** decisão (D1).
+
+**Resolvido:** decisão D1, na branch `feat/native-select-sync`. `DataAdapter._syncElement()` cria um `<option data-vs-generated="item">` para cada item selecionado que não tem `<option>` e o remove quando o item deixa de estar selecionado. Nada é criado para itens não selecionados, e as options do integrador nunca são adicionadas, removidas ou reordenadas. `selected: true` em `data` e em `addOption()` passa a ser honrado (sem eventos no init). As options geradas ficam no `destroy()` para o select manter o valor; a reinicialização as reaproveita. Testes em [__tests__/native-select-sync.test.js](__tests__/native-select-sync.test.js).
 
 #### 25. ✅ Loop infinito no teclado quando todos os itens estão desabilitados
 
@@ -437,7 +443,7 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Resolvido:** commit `01f420d` (branch `fix/results-selection-state`). O clique resolve o item por `flatResults`, como o Enter. A tag selecionada continua sem `<option>` no `<select>` nativo: isso é o item 24. Regressão em [results-selection-state.test.js](__tests__/results-selection-state.test.js).
 
-#### 31. `clear()` inconsistente com `select()`/`unselect()`
+#### 31. ✅ `clear()` inconsistente com `select()`/`unselect()`
 
 [src/core/VanillaSmartSelect.js:528-561](src/core/VanillaSmartSelect.js#L528-L561).
 
@@ -449,7 +455,9 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Compat:** decisão (D2, D3).
 
-#### 32. `removeOption()` não remove a seleção nem o `<option>`
+**Resolvido:** decisões D2 e D3. `clear()` emite `vs:change` (interno e DOM, `{ value }`) depois de `vs:clear`, só quando havia seleção e o `vs:clearing` não foi cancelado; `val([...])` limpa sem esse `vs:change` extra, para não gerar um evento intermediário novo. Em select simples sem option vazia, a limpeza insere um `<option value="" data-vs-generated="empty">` no início (só nesse momento, nunca no init), removido ao selecionar de novo e no `destroy()`.
+
+#### 32. ✅ `removeOption()` não remove a seleção nem o `<option>`
 
 [src/core/VanillaSmartSelect.js:674-694](src/core/VanillaSmartSelect.js#L674-L694).
 
@@ -458,6 +466,8 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 **Sugestão:** tratar junto com o item 24 e com o item 10 da primeira rodada (`addOption` muta o array de `query()`).
 
 **Compat:** decisão (D1).
+
+**Resolvido:** `removeOption()` desseleciona o item antes (emite `vs:unselect` e `vs:change`), remove do `data` e remove o `<option>` do select. `addOption()` não muta mais o array devolvido por `data()` (item 10 da primeira rodada) e não toca no select: a option só é criada quando o item é selecionado.
 
 #### 33. Sem sincronização de fora para dentro
 
@@ -519,13 +529,15 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Resolvido:** commit `32882e3` (lote 6). `text` é normalizado para string em `DataAdapter` e `AjaxAdapter` (`0` passa a ser `"0"`; ausente ou `null` vira `""`); o fallback de `id` mantém o valor original. Regressão em [numeric-text.test.js](__tests__/numeric-text.test.js).
 
-#### 38. `multiple: true` em `<select>` sem atributo `multiple`
+#### 38. ✅ `multiple: true` em `<select>` sem atributo `multiple`
 
 **Evidência (confirmado):** `val(['a', 'b'])` → UI e `val()` mostram `[a, b]`; `select.selectedOptions` tem só `b`.
 
 **Sugestão:** ver D4.
 
 **Compat:** decisão (D4).
+
+**Resolvido:** decisão D4. `multiple: true` em `<select>` simples define `element.multiple = true` no init e desfaz no `destroy()`.
 
 #### 39. ✅ `_autoHighlightFirst` usa índice de topo em vez do índice plano
 
@@ -641,13 +653,15 @@ Encontrado ao escrever o teste do item 41. README (inglês e português) e `docs
 
 **Resolvido:** commit `430cc75` (branch `fix/packaging-and-init`). Tag, `parentNode` e opções são validados antes de tocar no elemento; opções inválidas num reinit não destroem mais a instância que estava funcionando. Regressão em [init-robustness.test.js](__tests__/init-robustness.test.js).
 
-#### 47. Option `value=""` selecionada é tratada como seleção real
+#### 47. ✅ Option `value=""` selecionada é tratada como seleção real
 
 **Evidência (confirmado):** `<option value="">Choose...</option>` como primeira option + `placeholder` + `allowClear` → UI mostra "Choose..." com o × de limpar, sem a classe de placeholder; `getSelected()` devolve `{id: "", text: "Choose..."}`.
 
 **Sugestão:** `loadInitialSelection` ignora itens que `_isPlaceholder` reconhece. Ligado à pergunta em aberto sobre `val("")`.
 
 **Compat:** patch.
+
+**Resolvido:** decisão D9. Uma option `value=""` selecionada não entra na seleção: `val()` e `getSelected()` devolvem `null`, sem ×. Em select simples sem a opção `placeholder`, o texto dessa option vira o placeholder. O `<select>` não é modificado. **Mudança visível para quem atualiza:** `val()` passa de `""` para `null` nesse caso (registrado em Changed no CHANGELOG).
 
 #### 48. ✅ `once()` não pode ser removido com `off(evento, handler)`
 

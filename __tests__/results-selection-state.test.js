@@ -108,11 +108,14 @@ describe('item 35 — aria-selected follows the selection', () => {
     expect(selectedIds(select)).toEqual(['2']);
   });
 
-  test('data option: selected: true alone does not mark an item that is not selected', () => {
+  test('data option: the row follows the selection, not the selected flag of the item', () => {
     const select = mountSelect('', { multiple: '' });
     const instance = createInstance(select, {
       data: [{ id: 1, text: 'One', selected: true }]
     });
+    expect(selectedIds(select)).toEqual(['1']);
+
+    instance.unselect(1);
 
     expect(instance.val()).toEqual([]);
     expect(selectedIds(select)).toEqual([]);

@@ -198,14 +198,13 @@ describe('item 39 — auto-highlight uses the position in the rendered list', ()
   });
 
   test('highlights the first enabled standalone item listed after a group', () => {
-    // Groups are listed before standalone options, so "x" comes third.
     const select = mountSelect(
-      '<option value="x">X</option>' +
-        '<option value="y">Y</option>' +
-        '<optgroup label="Off">' +
+      '<optgroup label="Off">' +
         '<option value="g1" disabled>G one</option>' +
         '<option value="g2" disabled>G two</option>' +
-        '</optgroup>',
+        '</optgroup>' +
+        '<option value="x">X</option>' +
+        '<option value="y">Y</option>',
       { multiple: '' }
     );
     const instance = createInstance(select);

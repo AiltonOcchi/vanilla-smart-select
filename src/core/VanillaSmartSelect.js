@@ -111,6 +111,22 @@ class VanillaSmartSelect extends EventEmitter {
     // Apply multiple state from element
     if (this.element.multiple) {
       this.options.set("multiple", true);
+    } else if (this.options.get("multiple")) {
+      // A single <select> can only hold one value, so the rest of a
+      // multiple selection would never be submitted.
+      this.element.multiple = true;
+      this._madeElementMultiple = true;
+    }
+
+    // A single select with <option value="">Choose...</option> and no
+    // placeholder option: that text is its placeholder.
+    if (!this.options.get("multiple") && !this.options.get("placeholder")) {
+      const emptyOption = Array.from(this.element.options).find(
+        (option) => option.value === "",
+      );
+      if (emptyOption && emptyOption.text) {
+        this.options.set("placeholder", emptyOption.text);
+      }
     }
 
     this._createContainers();
@@ -402,7 +418,9 @@ class VanillaSmartSelect extends EventEmitter {
 
     // For multiple select, handle array of values
     if (Array.isArray(value)) {
-      this.clear(); // Clear first
+      // Clear first. The selects below report the change, so the clear
+      // does not add a vs:change of its own.
+      this._clear(false);
       value.forEach((id) => this.select(id));
       return this;
     }
@@ -559,9 +577,22 @@ class VanillaSmartSelect extends EventEmitter {
    * @returns {VanillaSmartSelect} this for chaining
    */
   clear() {
+    return this._clear(true);
+  }
+
+  /**
+   * Clear the selection
+   * @param {boolean} reportChange - Fire vs:change when something was
+   *   selected
+   * @returns {VanillaSmartSelect} this for chaining
+   * @private
+   */
+  _clear(reportChange) {
     if (!this.dataAdapter) {
       return this;
     }
+
+    const hadSelection = this.dataAdapter.current().length > 0;
 
     // Emit clearing event (preventable)
     const clearingAllowed = this.trigger(
@@ -583,6 +614,12 @@ class VanillaSmartSelect extends EventEmitter {
     // Emit clear event (for adapters to update UI)
     this.emit(EVENTS.CLEAR);
     this.trigger(this.element, EVENTS.CLEAR);
+
+    if (reportChange && hadSelection) {
+      const value = this.dataAdapter.getValue();
+      this.emit(EVENTS.CHANGE, { value });
+      this.trigger(this.element, EVENTS.CHANGE, { value });
+    }
 
     // Call onClear callback
     const onClear = this.options.get("onClear");
@@ -682,18 +719,15 @@ class VanillaSmartSelect extends EventEmitter {
       return this;
     }
 
-    // Get current data
-    const currentData = this.dataAdapter.query({ term: "" });
-
-    // Add new option
-    currentData.push(option);
-
-    // Update data
-    this.dataAdapter.setData(currentData);
+    const item = this.dataAdapter.addItem(option);
 
     // Update results if dropdown is open
     if (this.resultsAdapter) {
       this.resultsAdapter.update();
+    }
+
+    if (item.selected && !item.disabled) {
+      this.dataAdapter.select(item);
     }
 
     return this;
@@ -709,14 +743,15 @@ class VanillaSmartSelect extends EventEmitter {
       return this;
     }
 
-    // Get current data
-    let currentData = this.dataAdapter.query({ term: "" });
+    // A removed item cannot stay selected
+    const selected = this.dataAdapter
+      .current()
+      .find((item) => String(item.id) === String(id));
+    if (selected) {
+      this.dataAdapter.unselect(selected);
+    }
 
-    // Remove item recursively (supports groups)
-    currentData = this._removeItemById(currentData, id);
-
-    // Update data
-    this.dataAdapter.setData(currentData);
+    this.dataAdapter.removeItem(id);
 
     // Update results if dropdown is open
     if (this.resultsAdapter) {
@@ -751,30 +786,6 @@ class VanillaSmartSelect extends EventEmitter {
     }
 
     return null;
-  }
-
-  /**
-   * Helper: Remove item by ID recursively (supports groups)
-   * @param {Array} items - Items array
-   * @param {string|number} id - Item ID to remove
-   * @returns {Array} Filtered items
-   * @private
-   */
-  _removeItemById(items, id) {
-    return items.filter((item) => {
-      // Remove if matches ID. Coerce both sides to string for consistency
-      // with _findItemById and to avoid loose-equality edge cases.
-      if (String(item.id) === String(id)) {
-        return false;
-      }
-
-      // Filter children (groups)
-      if (item.children && Array.isArray(item.children)) {
-        item.children = this._removeItemById(item.children, id);
-      }
-
-      return true;
-    });
   }
 
   /**
@@ -907,6 +918,11 @@ class VanillaSmartSelect extends EventEmitter {
     if (this._invalidHandler) {
       this.element.removeEventListener("invalid", this._invalidHandler);
       this._invalidHandler = null;
+    }
+
+    if (this._madeElementMultiple) {
+      this.element.multiple = false;
+      this._madeElementMultiple = false;
     }
 
     // Show original select

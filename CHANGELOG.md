@@ -35,6 +35,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initializing on a `<select>` that has no parent element now throws a descriptive error instead of `Cannot read properties of null`.
 - `instance.once(event, handler)` handlers can now be removed with `instance.off(event, handler)`, and are removed even if the handler throws.
 - Documentation: the import examples used `vanilla-smart-select/i18n` and `vanilla-smart-select/dist/vanilla-smart-select.min.css`, which the package does not export. They now use `vanilla-smart-select` and `vanilla-smart-select/style.css`.
+- Items that do not come from an `<option>` in the HTML (the `data` option, AJAX results, tags, `addOption()`) are now submitted with the form and seen by HTML5 validation (`required`). The component adds an `<option data-vs-generated>` to the original `<select>` for each **selected** item that has none, and removes it when the item is unselected. Your own `<option>` elements are never added, removed or reordered, and nothing is added while nothing is selected.
+- `selected: true` on an item of the `data` option, or passed to `addOption()`, now selects the item, as documented. In a single select the last flagged item wins, as in HTML.
+- Clearing a single select that has no empty option no longer leaves the first option selected in the underlying `<select>` (which submitted a value the user had cleared and satisfied `required`). An empty `<option data-vs-generated="empty">` is inserted when the selection is cleared, and removed when a value is selected again or on `destroy()`.
+- `multiple: true` on a `<select>` without the `multiple` attribute now sets `multiple` on the element, so every selected value is submitted instead of only the last. `destroy()` restores it.
+- `removeOption()` on a selected item now unselects it (firing `vs:unselect` and `vs:change`) and removes its `<option>` from the `<select>`. Before, the item stayed selected and kept being submitted.
+- `addOption()` no longer modifies an array previously returned by `data()`.
+
+### Changed
+
+- `clear()` now fires `vs:change` after `vs:clear` when something was selected, like `select()` and `unselect()` do. Handlers of `vs:change` that also handled `vs:clear` to catch this case will now run for both.
+- A selected `<option value="">` is no longer treated as a selection: `val()` and `getSelected()` return `null` (they returned `""` and the option's data), and the clear button is not shown for it. In a single select without the `placeholder` option, the text of that option is displayed as the placeholder, so `<option value="">Choose...</option>` keeps showing "Choose...". The `<select>` itself is not changed and still submits `""`.
+- The results list follows the order of the HTML. Standalone options written before or between `<optgroup>` elements used to be listed after every group.
 
 ## [1.0.6] - 2026-08-15
 
