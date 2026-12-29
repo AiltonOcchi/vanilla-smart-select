@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-29
+
 ### Fixed
 
 - Arrow-key navigation no longer freezes the page when every item in the list is disabled. The loop that skips disabled items is now bounded by the number of items.
@@ -107,6 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `escapeMarkup` option is now actually consumed when a `templateResult` or `templateSelection` returns a string. The default remains identity (`(markup) => markup`) for v1.x compatibility, so existing code is unaffected; integrators that need real HTML escaping can now supply their own function and have it applied before `innerHTML`. Templates that return an `HTMLElement` continue to bypass `escapeMarkup` (the `appendChild` path is untouched). Note: **v2.0 will switch the default to a real HTML-escape function** — a planned breaking change.
 - Internal cleanup: removed dead code paths surfaced by the new lint setup and by the recent fixes (notably an `option.value || option.text` fallback in the underlying-select sync that became unreachable per HTML spec, and an internal pagination timer obsoleted by the `loadMore` rewrite). No behavior change for consumers.
 
-[Unreleased]: https://github.com/AiltonOcchi/vanilla-smart-select/compare/v1.0.6...HEAD
+[Unreleased]: https://github.com/AiltonOcchi/vanilla-smart-select/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/AiltonOcchi/vanilla-smart-select/compare/v1.0.6...v1.1.0
 [1.0.6]: https://github.com/AiltonOcchi/vanilla-smart-select/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/AiltonOcchi/vanilla-smart-select/compare/v1.0.4...v1.0.5

@@ -787,6 +787,8 @@ Cada branch contém as anteriores; `feat/packaging-and-docs` tem tudo. Suíte: 4
 - Testes de navegador em [e2e/](e2e/) (Playwright): 10 cenários de posicionamento, foco/teclado e formulário, em Chromium, Firefox e WebKit, contra o `dist/`.
 - Novos `devDependencies`: `typescript` e `@playwright/test`. Nenhuma dependência de runtime.
 
+**Release 1.1.0 preparado (2026-12-29, mesma branch):** `npm run release:version -- 1.1.0` ([scripts/release-version.js](scripts/release-version.js)) atualizou versão, 49 referências em 37 arquivos, CHANGELOG, `dist/` e as cópias em `docs/`; commit `chore: release 1.1.0`. Falta, por conta do mantenedor: PR/merge na `main`, tag `v1.1.0`, `npm publish` e push.
+
 **Mudanças de comportamento visíveis para quem atualiza** (todas no CHANGELOG, em "Changed"):
 
 1. `val()` devolve `null`, e não `""`, quando a option selecionada é `value=""` (item 47). O texto dessa option continua aparecendo, como placeholder.

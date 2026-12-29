@@ -67,6 +67,7 @@
 
 /* Screen reader only (accessibility) */
 .vs-sr-only {
+  position: absolute;
   width: 1px;
   height: 1px;
   padding: 0;
@@ -87,6 +88,43 @@
 .vs-results--no-results {
   text-align: center;
   padding: 10px;
+}
+
+/* AJAX loading message */
+.vs-results__loading {
+  text-align: center;
+  padding: 20px;
+  color: #666;
+}
+
+/* AJAX "loading more" row (pagination) */
+.vs-results__loading-more {
+  text-align: center;
+  padding: 12px;
+  margin-top: 8px;
+  border-top: 1px solid #e0e0e0;
+  color: #666;
+  font-size: 13px;
+  font-style: italic;
+}
+
+/* AJAX error message */
+.vs-results__error {
+  padding: 15px;
+  margin: 10px;
+  border-radius: 4px;
+  background-color: #f8d7da;
+  color: #721c24;
+  border: 1px solid #f5c6cb;
+}
+
+/* "Create tag" row */
+.vs-result--tag {
+  font-style: italic;
+}
+
+.vs-result + .vs-result--tag {
+  border-top: 1px solid #e0e0e0;
 }
 
 /* Focus states */
@@ -294,6 +332,22 @@
 .vs-dropdown.vs-container--default .vs-results--no-results {
   color: #999;
   font-style: italic;
+}
+
+/* Invalid state (HTML5 validation) */
+.vs-container--default.vs-container--invalid .vs-selection {
+  border-color: #dc3545;
+}
+
+.vs-container--default.vs-container--invalid .vs-selection:focus,
+.vs-container--default.vs-container--invalid .vs-selection:focus-within {
+  border-color: #dc3545;
+  box-shadow: 0 0 0 3px rgba(220, 53, 69, 0.1);
+}
+
+/* Dropdown arrow: stays at the right edge even with nothing before it */
+.vs-container--default .vs-selection__arrow {
+  margin-left: auto;
 }
 
 /* Selection limit message */
