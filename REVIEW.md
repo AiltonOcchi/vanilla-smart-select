@@ -323,6 +323,377 @@ Várias chaves do language pack são strings em alguns locales e funções em ou
 
 ---
 
+## Segunda rodada de revisão — v1.0.6 (2026-12-28)
+
+Análise completa de `src/` sobre o commit `0c210f3`. Os números de linha abaixo valem para esse commit. A numeração continua a da primeira rodada (itens 1–23).
+
+**Como ler cada item**
+
+- **Evidência:** `confirmado` = reproduzido em jsdom com uma sonda temporária; `leitura` = deduzido do código, ainda sem reprodução.
+- **Compat:** `patch` = correção sem mudança de contrato; `minor` = acrescenta comportamento ou API; `decisão` = depende de uma das decisões D1–D6 no fim desta seção.
+- Ao concluir um item, marcar com ✅ e citar o commit e o arquivo de teste, como na primeira rodada.
+
+Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abaixo onde se encaixam.
+
+---
+
+### 🔴 Crítico
+
+#### 24. `<select>` nativo não é sincronizado quando o item não tem `<option>`
+
+[src/adapters/DataAdapter.js:298-315](src/adapters/DataAdapter.js#L298-L315) só marca `selected` em options que já existem. Com `data: [...]`, AJAX, tags ou `addOption()` não existe `<option>` correspondente.
+
+**Evidência (confirmado):** `data: [{id: 1}, {id: 2}]` + `val(1)` → `val()` devolve `1`, `select.value` é `""`, `select.options.length` é `0`, `FormData` vazio. Em AJAX com `required`, `checkValidity()` devolve `false` mesmo com item selecionado. `selected: true` em itens de `data` também é ignorado (`val()` inicial devolve `null`), porque `loadInitialSelection` só lê o DOM.
+
+**Impacto:** o formulário é enviado sem o campo; `required` nunca valida.
+
+**Sugestão:** criar e remover `<option>` para itens sem elemento (marcados com um data attribute `data-vs-*` para distinguir dos originais). Em AJAX, manter options só para os itens selecionados. Honrar `selected: true` de `data` no init.
+
+**Compat:** decisão (D1).
+
+#### 25. Loop infinito no teclado quando todos os itens estão desabilitados
+
+[src/managers/KeyboardManager.js:222-236](src/managers/KeyboardManager.js#L222-L236): a guarda contra loop compara `newIndex === currentIndex`, mas `currentIndex` é `-1` quando nada está destacado, então nunca é igual.
+
+**Evidência (confirmado):** select com duas options `disabled`, dropdown aberto, seta ↓ → o processo não retorna (morto por timeout de 15 s).
+
+**Impacto:** trava a aba do navegador.
+
+**Sugestão:** limitar o laço ao número de itens (contador de passos) em vez de comparar com o índice inicial.
+
+**Compat:** patch.
+
+#### 26. Debounce da busca local: Enter rápido seleciona item errado; Esc rápido deixa filtro fantasma
+
+[src/adapters/DropdownAdapter.js:116-134](src/adapters/DropdownAdapter.js#L116-L134): `searchDelay` (default 250 ms) é aplicado também à busca local, e o debounce nunca é cancelado nem antecipado.
+
+**Evidência (confirmado):**
+- Digitar "bra" e Enter após 100 ms numa lista Apple/Brazil/Cherry → seleciona `a` (Apple), porque a lista ainda não foi filtrada.
+- Digitar "che", Esc após 100 ms, reabrir → campo de busca vazio, lista mostra só "Cherry". O `QUERY ""` do `close()` roda antes do `QUERY "che"` atrasado.
+
+**Sugestão:** antecipar (flush) a busca pendente antes de tratar Enter e cancelar o debounce no `close()` e no `destroy()`. Não exige mudar o default de `searchDelay`.
+
+**Compat:** patch.
+
+#### 27. Paginação AJAX se perde ao reabrir ou selecionar
+
+[src/adapters/ResultsAdapter.js:252-256](src/adapters/ResultsAdapter.js#L252-L256) só zera `currentPage` quando o termo muda.
+
+**Evidência (confirmado):**
+- Abrir, `loadMore()` (lista `p1-*` + `p2-*`), fechar, reabrir → a requisição sai com `page: 2` e a lista fica só com `p2-*`.
+- Cada seleção dispara uma requisição extra, pelo listener de `SELECT` em [ResultsAdapter.js:135-137](src/adapters/ResultsAdapter.js#L135-L137).
+- Após `loadMore`, `highlightedIndex` volta a `-1`; a próxima seta ↓ vai ao índice 0 (a lista pula para o topo).
+
+**Evidência (leitura):** em erro de `loadMore`, `AjaxAdapter` resolve com `{results: [], pagination: {more: false}}`, então `hasMore` vira `false` e a paginação morre até o termo mudar. O `.catch` de `_updateWithAjax` que "preserva páginas" nunca recebe o erro de rede.
+
+**Sugestão:** toda chamada sem `append` recomeça da página 1; não refazer a busca remota em `SELECT`/`UNSELECT` (basta re-renderizar o que já está acumulado); preservar o destaque em modo `append`; em erro de página, restaurar `currentPage` e `hasMore`. Absorve o item 8 da primeira rodada.
+
+**Compat:** patch.
+
+#### 28. Itens desabilitados podem ser selecionados
+
+- [src/adapters/ResultsAdapter.js:111-117](src/adapters/ResultsAdapter.js#L111-L117) destaca qualquer `.vs-result` no `mouseover`, inclusive desabilitado, e `selectItem` não verifica `disabled`.
+- [src/adapters/DataAdapter.js:88-103](src/adapters/DataAdapter.js#L88-L103) lê só `option.disabled`, que não reflete `<optgroup disabled>`.
+
+**Evidência (confirmado):** hover no item desabilitado + Enter → `val()` e `select.value` passam a `b`. Clique em option dentro de `<optgroup disabled>` → selecionada.
+
+**Sugestão:** não destacar itens desabilitados no hover; recusar `disabled` em `selectItem`; propagar o `disabled` do optgroup aos filhos em `loadFromElement`.
+
+**Compat:** patch.
+
+#### 29. Select desabilitado continua editável
+
+[src/core/VanillaSmartSelect.js:96-100](src/core/VanillaSmartSelect.js#L96-L100) define `isDisabled` no init mas a classe só é aplicada em `disable()`, que retorna cedo quando já está desabilitado. [src/adapters/SelectionAdapter.js:69-98](src/adapters/SelectionAdapter.js#L69-L98) não consulta `isDisabled`.
+
+**Evidência (confirmado):** `<select disabled>` no init → sem `vs-container--disabled`, `tabindex="0"`, sem `aria-disabled`. Clique no × de uma tag remove o item; clique no × de limpar zera a seleção.
+
+**Sugestão:** aplicar o estado visual e ARIA no init e em `enable()`/`disable()` (`aria-disabled`, `tabindex="-1"`); ignorar cliques de remover e limpar quando desabilitado.
+
+**Compat:** patch.
+
+---
+
+### 🟡 Importante
+
+#### 30. Clicar em "criar tag" não faz nada
+
+[src/adapters/ResultsAdapter.js:97-106](src/adapters/ResultsAdapter.js#L97-L106) procura o item clicado em `dataAdapter.query()`, onde a tag ainda não existe.
+
+**Evidência (confirmado):** clique na linha `.vs-result--tag` → `val()` continua `[]`. Enter funciona (usa `flatResults`), mas a tag cai no item 24 (não vai para o `<select>`).
+
+**Sugestão:** resolver o item clicado pelo índice em `flatResults`, como o teclado faz. Depende do item 24 para a tag chegar ao formulário.
+
+**Compat:** patch.
+
+#### 31. `clear()` inconsistente com `select()`/`unselect()`
+
+[src/core/VanillaSmartSelect.js:528-561](src/core/VanillaSmartSelect.js#L528-L561).
+
+**Evidência (confirmado):**
+- `clear()` dispara só `change` nativo e `vs:clear`; não emite `vs:change` (nem interno, nem DOM). `addCustomValidation` e `_updateValidationState` escutam `vs:change` e não rodam.
+- Select simples sem option vazia: após `clear()`, `val()` é `null`, a UI mostra o placeholder e `select.value` é `"a"` (o navegador volta à primeira option).
+
+**Sugestão:** emitir `vs:change` no `clear()`. Para o segundo ponto, ver D3.
+
+**Compat:** decisão (D2, D3).
+
+#### 32. `removeOption()` não remove a seleção nem o `<option>`
+
+[src/core/VanillaSmartSelect.js:674-694](src/core/VanillaSmartSelect.js#L674-L694).
+
+**Evidência (confirmado):** `removeOption('a')` com `a` selecionado → `val()` continua `a`; `select.options` continua `[a, b]`. `addOption({id: 'z'})` + `select('z')` → `val()` é `z`, `select.value` é `a`.
+
+**Sugestão:** tratar junto com o item 24 e com o item 10 da primeira rodada (`addOption` muta o array de `query()`).
+
+**Compat:** decisão (D1).
+
+#### 33. Sem sincronização de fora para dentro
+
+**Evidência (confirmado):** `form.reset()` → nativo volta a `a`, `val()` continua `b`. `select.value = 'a'` + `change` → `val()` continua `b`. Não há método público para reler o DOM.
+
+**Sugestão:** escutar `reset` do formulário; expor `refresh()` que relê options e seleção do `<select>`. Reagir ao `change` nativo exige cuidado para não entrar em laço com o `change` que o próprio `_updateElement` dispara.
+
+**Compat:** minor.
+
+#### 34. Combobox sem nome acessível; `<label for>` não funciona
+
+**Evidência (confirmado):** `.vs-selection` não tem `aria-label` nem `aria-labelledby`. As opções `ariaLabel` e `ariaDescribedBy` nunca são lidas.
+
+**Evidência (leitura):** `<label for="id">` aponta para o `<select>` oculto; clicar no label não foca o componente.
+
+**Sugestão:** ligar `aria-labelledby` ao label do select quando existir; aplicar `ariaLabel`/`ariaDescribedBy`; clique no label foca a seleção.
+
+**Compat:** minor.
+
+#### 35. `aria-selected` nunca é atualizado
+
+[src/components/ResultsList.js:112](src/components/ResultsList.js#L112) usa `item.selected`, copiado no carregamento e nunca alterado.
+
+**Evidência (confirmado):** multi-select, `select('b')` → todas as linhas continuam `aria-selected="false"`. O CSS de item selecionado ([themes/default.css:87](src/styles/themes/default.css#L87)) depende desse atributo, então o item escolhido não fica marcado.
+
+**Sugestão:** derivar `aria-selected` da seleção atual do `DataAdapter` a cada render.
+
+**Compat:** patch (muda o visual: o item selecionado passa a aparecer marcado).
+
+#### 36. `transport` customizado sem `.abort` quebra a segunda busca
+
+[src/adapters/AjaxAdapter.js:56-58](src/adapters/AjaxAdapter.js#L56-L58) chama `this.currentRequest.abort()` sem verificar. [API.md:808](API.md#L808) documenta só `=> Promise`.
+
+**Evidência (confirmado):** transport que devolve uma Promise comum, segunda busca com a primeira pendente → `TypeError: this.currentRequest.abort is not a function`, engolido pelo `emit`; a segunda requisição nunca sai.
+
+**Evidência (leitura):** nas linhas 76 e 107, a requisição antiga zera `currentRequest` mesmo quando já existe uma mais nova, então a mais nova deixa de ser abortável e seu `AJAX_SUCCESS` pode esconder o "carregando" de uma terceira.
+
+**Evidência (confirmado, lote 4):** o mesmo `TypeError` é lançado por `destroy()` ([AjaxAdapter.js:222-225](src/adapters/AjaxAdapter.js#L222-L225)) quando há uma requisição pendente desse tipo de transport.
+
+**Sugestão:** chamar `abort` só se for função; zerar `currentRequest` apenas se ainda for a mesma requisição.
+
+**Compat:** patch.
+
+#### 37. `text` numérico renderiza linha em branco e quebra a busca
+
+[src/adapters/DataAdapter.js:152](src/adapters/DataAdapter.js#L152) preserva o tipo; `createElement` ([src/utils/dom.js:35](src/utils/dom.js#L35)) só aceita filho string; [src/managers/SearchManager.js:50](src/managers/SearchManager.js#L50) chama `.toLowerCase()`.
+
+**Evidência (confirmado):** `data: [{id: 1, text: 2024}]` → linhas com texto vazio; ao buscar, `TypeError: item.text.toLowerCase is not a function`.
+
+**Sugestão:** normalizar `text` para string em `_normalizeItem` (DataAdapter e AjaxAdapter).
+
+**Compat:** patch.
+
+#### 38. `multiple: true` em `<select>` sem atributo `multiple`
+
+**Evidência (confirmado):** `val(['a', 'b'])` → UI e `val()` mostram `[a, b]`; `select.selectedOptions` tem só `b`.
+
+**Sugestão:** ver D4.
+
+**Compat:** decisão (D4).
+
+#### 39. `_autoHighlightFirst` usa índice de topo em vez do índice plano
+
+[src/adapters/ResultsAdapter.js:531-541](src/adapters/ResultsAdapter.js#L531-L541) chama `highlight(i)` para itens soltos; `i` não conta os filhos dos grupos anteriores.
+
+**Evidência (confirmado):** grupo com `g1` e `g2` desabilitados seguido de `x` e `y` → destaca `g2` (desabilitado) em vez de `x`. Agravado pelo item 9 da primeira rodada (grupos sempre vêm antes).
+
+**Sugestão:** percorrer `flatResults` e destacar o primeiro não desabilitado.
+
+**Compat:** patch.
+
+---
+
+### 📦 Empacotamento e documentação
+
+#### 40. Build UMD perde os named exports
+
+[src/index.js:65-68](src/index.js#L65-L68) atribui `window.VanillaSmartSelect = classe` dentro do bundle, sobrescrevendo o objeto de exports que o wrapper UMD acabou de criar.
+
+**Evidência (confirmado):** carregando `dist/vanilla-smart-select.js`, `window.VanillaSmartSelect` é a classe e `.getLanguage`, `.EVENTS` e `.default` são `undefined`. A mesma atribuição roda nos builds ESM e CJS, como efeito colateral de import.
+
+**Sugestão:** manter a classe como global (é o contrato atual) e pendurar os named exports nela como propriedades estáticas; mover a atribuição para `index.browser.js`.
+
+**Compat:** minor.
+
+#### 41. README manda importar um subpath que não existe
+
+[README.md:285](README.md#L285) e [README.md:609](README.md#L609) usam `import { getLanguage } from 'vanilla-smart-select/i18n'`. O `exports` do `package.json` só tem `.` e `./style.css`.
+
+**Evidência (confirmado):** `ERR_PACKAGE_PATH_NOT_EXPORTED`.
+
+**Sugestão:** corrigir a doc para importar da raiz (já exporta `getLanguage`). Conferir `README.pt-BR.md` e `docs/`.
+
+**Compat:** patch (só doc).
+
+#### 42. Importar o pacote sem `navigator` lança erro
+
+[src/constants/defaults.js:69](src/constants/defaults.js#L69) chama `detectBrowserLanguage()` no import; [src/i18n/index.js:59](src/i18n/index.js#L59) acessa `navigator` sem verificar.
+
+**Evidência (confirmado):** `require` do build CJS sem `navigator` global → `navigator is not defined`. Afeta SSR em Node 18 e 20 (`engines` declara `>=18`).
+
+**Sugestão:** `detectBrowserLanguage()` devolve `"en"` quando `navigator` não existe.
+
+**Compat:** patch.
+
+#### 43. Opções documentadas e nunca lidas
+
+`dropdownParent`, `dropdownCssClass`, `dropdownAutoWidth`, `ariaLabel`, `ariaDescribedBy`, `onChange`, `onSelect`, `onUnselect`, `debug` aparecem em `defaults.js` e na documentação, sem nenhum uso em `src/`. `onInit` é usado e não está documentado nem em `defaults.js`.
+
+**Evidência (confirmado por busca no código).**
+
+**Sugestão:** ver D5. `ariaLabel`/`ariaDescribedBy` já entram no item 34.
+
+**Compat:** decisão (D5).
+
+#### 44. Eventos documentados e nunca emitidos
+
+`vs:selecting` e `vs:unselecting` constam em `constants/events.js` e na documentação; nenhum código os emite, então não há como cancelar uma seleção. `EVENTS.FOCUS` e `EVENTS.BLUR` também nunca são emitidos.
+
+**Evidência (confirmado por busca no código).**
+
+**Sugestão:** ver D5.
+
+**Compat:** decisão (D5).
+
+#### 45. Tamanho anunciado desatualizado
+
+**Evidência (confirmado):** `dist/vanilla-smart-select.min.js` tem 17,7 KB gzip (66 KB minificado); o README anuncia ~15 KB. A tabela de diacríticos responde por boa parte.
+
+**Sugestão:** atualizar o número ou avaliar `String.prototype.normalize('NFD')` no lugar da tabela.
+
+**Compat:** patch.
+
+---
+
+### 🔵 Menor
+
+#### 46. Falha de init deixa resíduos
+
+**Evidência (confirmado):** init em elemento que não é `<select>` lança, mas deixa `data-vs-initializing="true"` e `_vanillaSmartSelect` no elemento. Init em `<select>` fora do DOM lança `Cannot read properties of null (reading 'insertBefore')`.
+
+**Sugestão:** validar a tag e o `parentNode` antes de tocar no elemento; mensagem de erro clara para select desanexado.
+
+**Compat:** patch.
+
+#### 47. Option `value=""` selecionada é tratada como seleção real
+
+**Evidência (confirmado):** `<option value="">Choose...</option>` como primeira option + `placeholder` + `allowClear` → UI mostra "Choose..." com o × de limpar, sem a classe de placeholder; `getSelected()` devolve `{id: "", text: "Choose..."}`.
+
+**Sugestão:** `loadInitialSelection` ignora itens que `_isPlaceholder` reconhece. Ligado à pergunta em aberto sobre `val("")`.
+
+**Compat:** patch.
+
+#### 48. `once()` não pode ser removido com `off(evento, handler)`
+
+[src/core/EventEmitter.js:36-43](src/core/EventEmitter.js#L36-L43) registra um wrapper; `off` com o handler original não o encontra. Se o handler lançar, o wrapper nunca é removido.
+
+**Evidência (leitura).**
+
+**Compat:** patch.
+
+#### 49. Pontos a verificar em navegador real
+
+Sem reprodução, porque jsdom não calcula layout:
+
+- [src/components/Dropdown.js:53-84](src/components/Dropdown.js#L53-L84): no contexto modal, o cálculo não soma o `scrollTop` do modal.
+- [src/adapters/DropdownAdapter.js:74-94](src/adapters/DropdownAdapter.js#L74-L94): `<dialog>` nativo sem `role="dialog"` não é detectado; aberto com `showModal()`, o dropdown anexado ao `body` fica atrás da top layer.
+- [src/managers/AccessibilityManager.js:150-152](src/managers/AccessibilityManager.js#L150-L152): ids `vs-result-N` não são únicos por instância. Com busca ativa não colidiu (o `close()` re-renderiza a lista); em `searchable: false` a lista não é re-renderizada e a colisão é possível.
+
+#### 50. A mensagem de erro de AJAX nunca fica visível
+
+Encontrado ao escrever os testes do lote 4. Em falha, `AjaxAdapter` emite `AJAX_ERROR` (que insere `.vs-results__error` via [ResultsAdapter.showError](src/adapters/ResultsAdapter.js#L750-L787)) e em seguida resolve com `{results: []}`. O `.then` de [_updateWithAjax](src/adapters/ResultsAdapter.js#L290-L293) chama `results.update([])`, que esvazia o contêiner e apaga a mensagem recém-inserida.
+
+**Evidência (confirmado):** transport que rejeita → o HTML final da lista é só `<div class="vs-results--no-results">No results found</div>`. O usuário vê "nenhum resultado" em vez de "não foi possível carregar".
+
+**Sugestão:** em erro, não renderizar a lista vazia por cima da mensagem (o `AjaxAdapter` precisa sinalizar a falha em vez de devolver um resultado vazio indistinguível de sucesso). Tratar junto com o item 27.
+
+**Compat:** patch.
+
+#### 51. `core.css` e `themes/default.css` não entram no build
+
+Encontrado ao escrever os testes do lote 4. [src/styles/vanilla-smart-select.css](src/styles/vanilla-smart-select.css) é autocontido (sem `@import`) e é o único CSS que o Rollup processa. [src/styles/core.css](src/styles/core.css) e [src/styles/themes/default.css](src/styles/themes/default.css) não são referenciados por nada.
+
+**Evidência (confirmado):** a regra `select[data-vs-initializing]` de [core.css:20](src/styles/core.css#L20) não existe em `dist/vanilla-smart-select.css`. O efeito prático é pequeno (o init já aplica `display: none` inline), mas são dois arquivos duplicados que podem divergir do CSS publicado.
+
+**Sugestão:** fazer o entry importar os dois arquivos, ou removê-los. Conferir antes se as regras são idênticas às do entry.
+
+**Compat:** patch.
+
+---
+
+### Plano de correção em lotes
+
+**Regras para não quebrar o que funciona**
+
+1. Um lote por branch e PR; nunca dois lotes no mesmo PR.
+2. Todo item começa por um teste que falha reproduzindo o bug; só depois a correção.
+3. Antes de abrir o PR: `npm test`, `npm run lint` e `npm run build` limpos.
+4. Nenhum lote altera nome de evento, classe CSS, data attribute ou export existente. O que exigir isso vai para "Pendências para v2.0".
+5. Itens que dependem de layout ou foco real são conferidos à mão nas páginas de `examples/`.
+6. Cada lote acrescenta sua entrada no `CHANGELOG.md` e marca os itens com ✅ aqui.
+
+| Lote | Conteúdo | Itens | Release |
+|---|---|---|---|
+| 4 ✅ | Rede de segurança: testes de caracterização do que funciona hoje e um teste que carrega os builds de `dist/`. Nenhuma mudança em `src/`. Ver "Lote 4" abaixo. | — | — |
+| 5 | Críticos isolados | 25, 28, 29, 39 | 1.0.7 |
+| 6 | Busca | 26, 37 | 1.0.7 |
+| 7 | AJAX | 27, 36, 50 (+ item 8 da 1ª rodada) | 1.0.7 |
+| 8 | Sincronização do `<select>` nativo | 24, 30, 31, 32, 38, 47 (+ itens 9 e 10 da 1ª rodada) | 1.1.0 |
+| 9 | Sincronização externa e acessibilidade | 33, 34, 35 | 1.1.0 |
+| 10 | Empacotamento e documentação | 40–45, 51 | 1.1.0 |
+| 11 | Menores e verificação em navegador | 46, 48, 49 (+ itens 6, 11, 12, 13 da 1ª rodada) | 1.1.x |
+
+O lote 4 vem primeiro porque hoje só existem 26 testes de regressão pontual: sem ele não há como saber se uma correção quebrou um fluxo que funcionava. O lote 8 é o maior e o único que muda o DOM visível ao integrador; por isso fica depois dos lotes de correção pura e depende de D1–D4.
+
+**Lote 4 — rede de segurança (branch `test/characterization-suite`)**
+
+151 testes novos (de 26 para 177), todos passando sobre o `src/` inalterado:
+
+| Arquivo | Cobre |
+|---|---|
+| [characterization-single.test.js](__tests__/characterization-single.test.js) | Select simples: render, seleção inicial, abrir/fechar com mouse, seleção por clique e por API, placeholder, limpar |
+| [characterization-multiple.test.js](__tests__/characterization-multiple.test.js) | Select múltiplo: choices, remoção pelo ×, `unselect`, `val([...])`, `maximumSelectionLength` |
+| [characterization-events.test.js](__tests__/characterization-events.test.js) | Nomes, ordem, payload e cancelamento dos eventos; `on`/`off`/`once`; callbacks |
+| [characterization-search.test.js](__tests__/characterization-search.test.js) | Estratégias de busca, diacríticos, grupos, matcher customizado, mensagens, debounce |
+| [characterization-keyboard.test.js](__tests__/characterization-keyboard.test.js) | Teclado com busca: setas, wrap, itens desabilitados, Home/End, Enter, Esc, foco e ARIA |
+| [characterization-lifecycle.test.js](__tests__/characterization-lifecycle.test.js) | Init, destroy, reinit, enable/disable, validação HTML5, i18n, posição do dropdown (body/modal) |
+| [characterization-data.test.js](__tests__/characterization-data.test.js) | Opção `data`, grupos, `addOption`/`removeOption`, templates, tags na lista |
+| [characterization-ajax.test.js](__tests__/characterization-ajax.test.js) | Ciclo da requisição, `data`/`processResults`, busca, abort, erro, cache, `loadMore`, transport padrão (fetch) |
+| [dist-builds.test.js](__tests__/dist-builds.test.js) | Entry points do `package.json`, exports dos builds CJS/ESM, global do UMD, classes no CSS |
+
+Como usar nos próximos lotes:
+
+- Os testes passam só pela API pública e pelo DOM renderizado ([helpers.js](__tests__/helpers.js)), então refatorações internas não os quebram. A única exceção é `instance.resultsAdapter.loadMore()`, que não tem equivalente público.
+- Comportamentos que são bugs registrados aqui **não** foram fixados; o cabeçalho de cada arquivo lista o que ficou de fora e por quê. Se uma correção fizer um desses testes falhar, é regressão, não mudança esperada.
+- `dist-builds.test.js` testa o último build commitado, não o `src/`. Rodar `npm run build` antes quando a mudança precisar aparecer ali.
+
+**Decisões pendentes**
+
+- **D1 (itens 24, 32):** a lib passa a criar `<option>` no `<select>` para itens de `data`, AJAX e tags? É o que resolve o envio do formulário, mas muda o DOM que o integrador enxerga.
+- **D2 (item 31):** `clear()` passa a emitir `vs:change`? Listeners existentes passam a ser chamados em mais um caso.
+- **D3 (item 31):** em select simples sem option vazia, `clear()` deve inserir uma option vazia, ou recusar a limpeza?
+- **D4 (item 38):** `multiple: true` em `<select>` simples deve definir `element.multiple = true`, ou só avisar com `console.warn`?
+- **D5 (itens 43, 44):** para cada opção e evento não implementado, implementar ou retirar da documentação? Retirar de `defaults.js` ou de `constants/events.js` é breaking.
+- **D6:** confirmar as releases da tabela (1.0.7 para os lotes 5–7, 1.1.0 para 8–10).
+
+---
+
 ## Pendências para v2.0 (breaking changes registradas)
 
 - **`escapeMarkup` default → escape real** (item 7). Em v1.x manteremos identidade por compatibilidade; v2.0 troca o default para uma função que escapa `& < > " '`, atualiza README/API.md e remove o comentário "developers are responsible for sanitizing" do código. Bump major obrigatório.
