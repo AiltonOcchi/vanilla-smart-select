@@ -351,7 +351,7 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Compat:** decisão (D1).
 
-#### 25. Loop infinito no teclado quando todos os itens estão desabilitados
+#### 25. ✅ Loop infinito no teclado quando todos os itens estão desabilitados
 
 [src/managers/KeyboardManager.js:222-236](src/managers/KeyboardManager.js#L222-L236): a guarda contra loop compara `newIndex === currentIndex`, mas `currentIndex` é `-1` quando nada está destacado, então nunca é igual.
 
@@ -362,6 +362,8 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 **Sugestão:** limitar o laço ao número de itens (contador de passos) em vez de comparar com o índice inicial.
 
 **Compat:** patch.
+
+**Resolvido:** commit `026bdda` (lote 5). O laço de navegação é limitado ao número de itens. Regressão em [disabled-items.test.js](__tests__/disabled-items.test.js).
 
 #### 26. Debounce da busca local: Enter rápido seleciona item errado; Esc rápido deixa filtro fantasma
 
@@ -390,7 +392,7 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Compat:** patch.
 
-#### 28. Itens desabilitados podem ser selecionados
+#### 28. ✅ Itens desabilitados podem ser selecionados
 
 - [src/adapters/ResultsAdapter.js:111-117](src/adapters/ResultsAdapter.js#L111-L117) destaca qualquer `.vs-result` no `mouseover`, inclusive desabilitado, e `selectItem` não verifica `disabled`.
 - [src/adapters/DataAdapter.js:88-103](src/adapters/DataAdapter.js#L88-L103) lê só `option.disabled`, que não reflete `<optgroup disabled>`.
@@ -401,7 +403,9 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Compat:** patch.
 
-#### 29. Select desabilitado continua editável
+**Resolvido:** commit `026bdda` (lote 5). Hover não destaca item desabilitado; `selectItem` e Enter recusam `disabled`; `<optgroup disabled>` propaga aos filhos. Regressão em [disabled-items.test.js](__tests__/disabled-items.test.js).
+
+#### 29. ✅ Select desabilitado continua editável
 
 [src/core/VanillaSmartSelect.js:96-100](src/core/VanillaSmartSelect.js#L96-L100) define `isDisabled` no init mas a classe só é aplicada em `disable()`, que retorna cedo quando já está desabilitado. [src/adapters/SelectionAdapter.js:69-98](src/adapters/SelectionAdapter.js#L69-L98) não consulta `isDisabled`.
 
@@ -410,6 +414,8 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 **Sugestão:** aplicar o estado visual e ARIA no init e em `enable()`/`disable()` (`aria-disabled`, `tabindex="-1"`); ignorar cliques de remover e limpar quando desabilitado.
 
 **Compat:** patch.
+
+**Resolvido:** commit `039014a` (lote 5). `_applyDisabledState()` aplica classe, `aria-disabled` e `tabindex` no init e em `enable()`/`disable()`; os botões de remover e limpar são ignorados enquanto desabilitado. A opção `disabled: true` passou a desabilitar também o `<select>`. A API programática continua funcionando. Regressão em [disabled-select.test.js](__tests__/disabled-select.test.js).
 
 ---
 
@@ -507,7 +513,7 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Compat:** decisão (D4).
 
-#### 39. `_autoHighlightFirst` usa índice de topo em vez do índice plano
+#### 39. ✅ `_autoHighlightFirst` usa índice de topo em vez do índice plano
 
 [src/adapters/ResultsAdapter.js:531-541](src/adapters/ResultsAdapter.js#L531-L541) chama `highlight(i)` para itens soltos; `i` não conta os filhos dos grupos anteriores.
 
@@ -516,6 +522,8 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 **Sugestão:** percorrer `flatResults` e destacar o primeiro não desabilitado.
 
 **Compat:** patch.
+
+**Resolvido:** commit `026bdda` (lote 5). `_autoHighlightFirst` percorre a lista na ordem renderizada; `_getFlatIndexForGroupChild` foi removido. Regressão em [disabled-items.test.js](__tests__/disabled-items.test.js).
 
 ---
 
@@ -651,7 +659,7 @@ Encontrado ao escrever os testes do lote 4. [src/styles/vanilla-smart-select.css
 | Lote | Conteúdo | Itens | Release |
 |---|---|---|---|
 | 4 ✅ | Rede de segurança: testes de caracterização do que funciona hoje e um teste que carrega os builds de `dist/`. Nenhuma mudança em `src/`. Ver "Lote 4" abaixo. | — | — |
-| 5 | Críticos isolados | 25, 28, 29, 39 | 1.0.7 |
+| 5 ✅ | Críticos isolados (branch `fix/disabled-and-keyboard-loop`) | 25, 28, 29, 39 | 1.0.7 |
 | 6 | Busca | 26, 37 | 1.0.7 |
 | 7 | AJAX | 27, 36, 50 (+ item 8 da 1ª rodada) | 1.0.7 |
 | 8 | Sincronização do `<select>` nativo | 24, 30, 31, 32, 38, 47 (+ itens 9 e 10 da 1ª rodada) | 1.1.0 |

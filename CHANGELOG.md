@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Arrow-key navigation no longer freezes the page when every item in the list is disabled. The loop that skips disabled items is now bounded by the number of items.
+- Disabled items can no longer be selected by hovering them and pressing <kbd>Enter</kbd>. Hovering a disabled item does not highlight it, and <kbd>Enter</kbd> ignores a highlighted item that is disabled.
+- Options inside `<optgroup disabled>` are now rendered as disabled and cannot be selected.
+- The item highlighted when the list is (re)rendered is now the first enabled one in display order. Previously, with a group listed before standalone options, a disabled item could be highlighted instead.
+- A `<select disabled>` is now rendered as disabled from the start (`vs-container--disabled`, `aria-disabled="true"`, not focusable) instead of only after `disable()` is called, and the "✕" buttons that remove a choice or clear the selection no longer work while it is disabled.
+- The `disabled: true` option now actually disables the component and the underlying `<select>`. Before, it was only honored when the `<select>` itself had the `disabled` attribute.
+
 ## [1.0.6] - 2026-08-15
 
 ### Fixed
