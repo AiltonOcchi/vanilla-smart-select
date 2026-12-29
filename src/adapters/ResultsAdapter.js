@@ -565,8 +565,10 @@ class ResultsAdapter extends BaseAdapter {
       }
 
       // Selection was successful - proceed with normal flow
-      // Clear search box
+      // Clear search box (and any search still waiting for the debounce,
+      // which would otherwise filter the list by the term just cleared)
       if (this.dropdownAdapter && this.dropdownAdapter.searchBox) {
+        this.dropdownAdapter.cancelPendingQuery();
         this.dropdownAdapter.searchBox.clear();
       }
 

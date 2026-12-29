@@ -128,11 +128,26 @@ class KeyboardManager {
     const key = e.which || e.keyCode;
 
     switch (key) {
-      case KEYS.ENTER:
+      case KEYS.ENTER: {
         // Select highlighted item
         e.preventDefault();
+
+        // If the user pressed Enter before the search debounce fired, run
+        // that search first so the highlight reflects what was typed.
+        const dropdownAdapter = this.instance.dropdownAdapter;
+        const hadPendingSearch = dropdownAdapter
+          ? dropdownAdapter.flushPendingQuery()
+          : false;
+
+        // Remote results arrive later: the highlighted item still belongs
+        // to the previous search, so don't select it.
+        if (hadPendingSearch && this.instance.ajaxAdapter) {
+          break;
+        }
+
         this._selectHighlighted();
         break;
+      }
 
       case KEYS.ESC:
         // Close dropdown

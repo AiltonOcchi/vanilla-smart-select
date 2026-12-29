@@ -25,6 +25,7 @@ class DropdownAdapter extends BaseAdapter {
     this._boundHandleScroll = this._handleScroll.bind(this);
     this._inputHandler = null;
     this._searchClickHandler = null;
+    this._queryHandler = null; // Debounced when a search delay is configured
   }
 
   /**
@@ -125,6 +126,10 @@ class DropdownAdapter extends BaseAdapter {
       // Use debounce for AJAX queries, immediate for local filtering
       const queryHandler =
         searchDelay > 0 ? debounce(handleQuery, searchDelay) : handleQuery;
+
+      // Keep a reference so a pending (debounced) query can be flushed
+      // or cancelled
+      this._queryHandler = queryHandler;
 
       // Emit query event on input - store handler reference for cleanup
       this._inputHandler = (e) => {
@@ -229,6 +234,10 @@ class DropdownAdapter extends BaseAdapter {
 
     // Clear search box
     if (this.searchBox) {
+      // Drop a search still waiting for the debounce: it would run after
+      // the box is emptied and leave the list filtered by a term the user
+      // no longer sees.
+      this.cancelPendingQuery();
       this.searchBox.clear();
       // Re-query to show all results next time
       this.instance.emit(EVENTS.QUERY, { term: "" });
@@ -244,6 +253,26 @@ class DropdownAdapter extends BaseAdapter {
       if (options.focus !== false) {
         this.anchorElement.focus();
       }
+    }
+  }
+
+  /**
+   * Run a search that is still waiting for the debounce right away
+   * @returns {boolean} Whether there was a pending search
+   */
+  flushPendingQuery() {
+    if (this._queryHandler && typeof this._queryHandler.flush === "function") {
+      return this._queryHandler.flush();
+    }
+    return false;
+  }
+
+  /**
+   * Discard a search that is still waiting for the debounce
+   */
+  cancelPendingQuery() {
+    if (this._queryHandler && typeof this._queryHandler.cancel === "function") {
+      this._queryHandler.cancel();
     }
   }
 
@@ -281,6 +310,10 @@ class DropdownAdapter extends BaseAdapter {
     document.removeEventListener("click", this._boundHandleOutsideClick);
     window.removeEventListener("resize", this._boundHandleResize);
     window.removeEventListener("scroll", this._boundHandleScroll, true);
+
+    // Drop any search still waiting for the debounce
+    this.cancelPendingQuery();
+    this._queryHandler = null;
 
     // Remove searchBox event listeners if they exist
     if (this.searchBox) {
