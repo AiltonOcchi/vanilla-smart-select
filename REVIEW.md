@@ -467,7 +467,7 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Compat:** minor.
 
-#### 34. Combobox sem nome acessível; `<label for>` não funciona
+#### 34. ✅ Combobox sem nome acessível; `<label for>` não funciona
 
 **Evidência (confirmado):** `.vs-selection` não tem `aria-label` nem `aria-labelledby`. As opções `ariaLabel` e `ariaDescribedBy` nunca são lidas.
 
@@ -476,6 +476,8 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 **Sugestão:** ligar `aria-labelledby` ao label do select quando existir; aplicar `ariaLabel`/`ariaDescribedBy`; clique no label foca a seleção.
 
 **Compat:** minor.
+
+**Resolvido:** commit `7094cc1` (branch `fix/a11y-accessible-name`). Nome: opção `ariaLabel`, depois `aria-labelledby` e `aria-label` do próprio select, depois seus `<label>` (label sem `id` recebe um, removido no `destroy`). Descrição: opção `ariaDescribedBy`, depois `aria-describedby` do select. Clique no label foca o combobox, sem abrir. Regressão em [accessible-name.test.js](__tests__/accessible-name.test.js).
 
 #### 35. ✅ `aria-selected` nunca é atualizado
 

@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AJAX: starting a third search now aborts the second one. The reference to the request in flight was lost when an earlier, aborted request settled.
 - The selected item is now marked in the results list (`aria-selected="true"`, which the default theme styles with a light background). The attribute used to reflect only the state the option had when it was loaded, so selecting, unselecting or clearing never updated it.
 - With `tags: true`, clicking the "create tag" row now creates and selects the tag. Previously only <kbd>Enter</kbd> worked; the click did nothing.
+- Accessibility: the rendered combobox now has an accessible name. It takes it from the `ariaLabel` option, from the `aria-labelledby` / `aria-label` of the original `<select>`, or from its `<label>` elements, and its description from the `ariaDescribedBy` option or the select's `aria-describedby`. The `ariaLabel` and `ariaDescribedBy` options were documented but had no effect.
+- Clicking the `<label>` of an enhanced select now focuses the component, as it does for a native select.
 
 ## [1.0.6] - 2026-08-15
 
