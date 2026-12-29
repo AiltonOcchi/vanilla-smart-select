@@ -23,6 +23,7 @@ class ResultsAdapter extends BaseAdapter {
     this.isLoadingMore = false;
     this.accumulatedResults = [];
     this.currentSearchToken = null; // Token to prevent race conditions
+    this._pendingSearchToken = null; // Token of the search awaiting a response
 
     // Store timeout references for proper cleanup
     this._limitMessageTimeout = null;
@@ -127,7 +128,10 @@ class ResultsAdapter extends BaseAdapter {
     // is still closed at that point).
     this.instance.on(EVENTS.OPEN, () => {
       if (this.ajaxAdapter) {
-        this.update(this.currentSearchTerm);
+        // Search for what the search box shows. It was emptied when the
+        // dropdown closed, so this is normally the empty term.
+        const searchBox = this.dropdownAdapter && this.dropdownAdapter.searchBox;
+        this.update(searchBox ? searchBox.getValue() : "");
       }
     });
 
@@ -136,12 +140,18 @@ class ResultsAdapter extends BaseAdapter {
       this.update(data.term);
     });
 
+    // A selection change re-renders the local list. Remote results do not
+    // depend on the selection, so there is nothing to fetch again.
     this.instance.on(EVENTS.SELECT, () => {
-      this.update();
+      if (!this.ajaxAdapter) {
+        this.update();
+      }
     });
 
     this.instance.on(EVENTS.UNSELECT, () => {
-      this.update();
+      if (!this.ajaxAdapter) {
+        this.update();
+      }
     });
 
     // Listen to selection limit reached
@@ -252,11 +262,16 @@ class ResultsAdapter extends BaseAdapter {
    * @private
    */
   _updateWithAjax(term, append = false) {
-    // Reset pagination if search term changed
+    // A different term can never be appended to the current pages
     if (term !== this.currentSearchTerm) {
-      this.currentPage = 1;
       this.accumulatedResults = [];
       append = false;
+    }
+
+    // Anything that is not "load the next page" starts from page 1 -
+    // including repeating the same term (e.g. reopening the dropdown).
+    if (!append) {
+      this.currentPage = 1;
     }
 
     this.currentSearchTerm = term;
@@ -266,15 +281,38 @@ class ResultsAdapter extends BaseAdapter {
     const searchToken = Symbol("search");
     this.currentSearchToken = searchToken;
 
+    // Until this search is answered, the list on screen belongs to the
+    // previous one (see isSearchPending)
+    if (!append) {
+      this._pendingSearchToken = searchToken;
+    }
+    const settle = () => {
+      if (this._pendingSearchToken === searchToken) {
+        this._pendingSearchToken = null;
+      }
+    };
+
     // Query AJAX adapter (returns a promise). Return the chain so callers
     // (e.g. loadMore) can attach `.finally()` and tie lifecycle hooks to
     // the actual end of the request — not to a fixed timer.
     return this.ajaxAdapter
       .query({ term, page: this.currentPage })
       .then((response) => {
+        settle();
+
         // Check if this search is still valid (not superseded by a newer search)
         if (this.currentSearchToken !== searchToken) {
           // This search has been superseded - ignore results
+          return;
+        }
+
+        // Aborted without a newer search taking over (e.g. destroy)
+        if (response.aborted) {
+          return;
+        }
+
+        if (response.failed) {
+          this._handleAjaxFailure(append);
           return;
         }
 
@@ -293,6 +331,10 @@ class ResultsAdapter extends BaseAdapter {
         // Update DataAdapter with all accumulated results (for selection tracking)
         this.dataAdapter.setData(this.accumulatedResults);
 
+        // Re-rendering drops the highlight; when appending a page, the
+        // user's position in the list must survive it
+        const previousHighlight = append ? this.results.highlightedIndex : -1;
+
         // Update results list
         this.results.update(this.accumulatedResults);
 
@@ -303,6 +345,13 @@ class ResultsAdapter extends BaseAdapter {
           !append
         ) {
           this._autoHighlightSelectedOrFirst(this.accumulatedResults);
+        } else if (previousHighlight >= 0) {
+          this.results.highlight(previousHighlight);
+          if (this.instance.accessibilityManager) {
+            this.instance.accessibilityManager.updateActiveDescendant(
+              previousHighlight,
+            );
+          }
         }
 
         // Emit results event for accessibility announcements
@@ -311,6 +360,8 @@ class ResultsAdapter extends BaseAdapter {
         });
       })
       .catch((error) => {
+        settle();
+
         // Check if this search is still valid before showing error
         if (this.currentSearchToken !== searchToken) {
           // This search has been superseded - ignore error
@@ -326,6 +377,44 @@ class ResultsAdapter extends BaseAdapter {
           this.instance.emit(EVENTS.RESULTS, { results: [] });
         }
       });
+  }
+
+  /**
+   * React to a request that failed (the error itself was already reported
+   * through the AJAX_ERROR event)
+   * @param {boolean} append - Whether the failed request was a "load more"
+   * @private
+   */
+  _handleAjaxFailure(append) {
+    if (append) {
+      // Keep the pages already loaded and step back, so scrolling again
+      // retries the page that failed. The message shown by the AJAX_ERROR
+      // listener sits below the list and expires on its own.
+      this.currentPage = Math.max(1, this.currentPage - 1);
+      return;
+    }
+
+    // Nothing could be loaded: the error message is the only content, so
+    // it replaces the list (instead of "no results") and stays until the
+    // next search.
+    this.hasMore = false;
+    this.accumulatedResults = [];
+    this.dataAdapter.setData([]);
+    this.results.clear();
+    this._renderErrorMessage(true);
+    this.instance.emit(EVENTS.RESULTS, { results: [] });
+  }
+
+  /**
+   * Whether a search was sent and its results have not arrived yet. While
+   * true, the list on screen still belongs to the previous search.
+   * @returns {boolean} Is a search pending
+   */
+  isSearchPending() {
+    return (
+      this._pendingSearchToken !== null &&
+      this._pendingSearchToken === this.currentSearchToken
+    );
   }
 
   /**
@@ -572,8 +661,12 @@ class ResultsAdapter extends BaseAdapter {
         this.dropdownAdapter.searchBox.clear();
       }
 
-      // Refresh results to show all items again
-      this.update("");
+      // Refresh results to show all items again. Remote results that were
+      // already loaded for the empty term stay as they are: fetching again
+      // would throw away the pages loaded so far.
+      if (!(this.ajaxAdapter && this.currentSearchTerm === "")) {
+        this.update("");
+      }
 
       // Re-focus search input for next selection
       if (this.dropdownAdapter && this.dropdownAdapter.searchBox) {
@@ -724,7 +817,16 @@ class ResultsAdapter extends BaseAdapter {
    */
   showError(error) {
     console.error("AJAX error:", error);
+    this._renderErrorMessage(false);
+  }
 
+  /**
+   * Render the "could not load" message at the end of the results
+   * @param {boolean} persistent - Keep the message until the next render
+   *   instead of removing it after 5 seconds
+   * @private
+   */
+  _renderErrorMessage(persistent) {
     const resultsContainer = this.results.getContainer();
     if (!resultsContainer) return;
 
@@ -751,6 +853,8 @@ class ResultsAdapter extends BaseAdapter {
     errorEl.textContent = errorMessage;
 
     resultsContainer.appendChild(errorEl);
+
+    if (persistent) return;
 
     // Auto-remove after 5 seconds
     this._errorMessageTimeout = setTimeout(() => {

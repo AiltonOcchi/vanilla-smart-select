@@ -139,9 +139,14 @@ class KeyboardManager {
           ? dropdownAdapter.flushPendingQuery()
           : false;
 
-        // Remote results arrive later: the highlighted item still belongs
-        // to the previous search, so don't select it.
-        if (hadPendingSearch && this.instance.ajaxAdapter) {
+        // Remote results arrive later: while a search is unanswered (the
+        // one just flushed, or one sent earlier), the highlighted item
+        // still belongs to the previous search, so don't select it.
+        if (
+          this.instance.ajaxAdapter &&
+          (hadPendingSearch ||
+            (this.resultsAdapter && this.resultsAdapter.isSearchPending()))
+        ) {
           break;
         }
 
