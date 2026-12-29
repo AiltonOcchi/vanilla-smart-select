@@ -319,6 +319,66 @@ class VanillaSmartSelect extends EventEmitter {
     this.on(EVENTS.CHANGE, () => {
       this._updateValidationState();
     });
+
+    // Follow a value set on the select by outside code that then fires a
+    // native change. The change the component fires itself is skipped.
+    this._nativeChangeHandler = () => {
+      if (
+        !this.dataAdapter ||
+        this.dataAdapter._dispatchingChange ||
+        this.dataAdapter.matchesElement()
+      ) {
+        return;
+      }
+      this.dataAdapter.refreshSelection();
+      this._renderSelectionState();
+    };
+    this.element.addEventListener("change", this._nativeChangeHandler);
+
+    // Follow form.reset(). The event fires before the form is reset, so
+    // the select is read on the next tick (and only if nobody cancelled).
+    this._form = this.element.form;
+    if (this._form) {
+      this._formResetHandler = (event) => {
+        setTimeout(() => {
+          if (!event.defaultPrevented && this._isInitialized) {
+            this._refresh(true);
+          }
+        }, 0);
+      };
+      this._form.addEventListener("reset", this._formResetHandler);
+    }
+  }
+
+  /**
+   * Re-render what depends on the data and on the selection
+   * @private
+   */
+  _renderSelectionState() {
+    if (this.selectionAdapter) {
+      this.selectionAdapter.update();
+    }
+    if (this.resultsAdapter) {
+      // AJAX results come from the server, not from the select
+      if (!this.ajaxAdapter) {
+        this.resultsAdapter.update(this.resultsAdapter.currentSearchTerm || "");
+      }
+      this.resultsAdapter._syncSelectedState();
+    }
+    this._updateValidationState();
+  }
+
+  /**
+   * @param {boolean} afterReset - The form was reset
+   * @returns {VanillaSmartSelect} this for chaining
+   * @private
+   */
+  _refresh(afterReset) {
+    if (this.dataAdapter) {
+      this.dataAdapter.refresh(afterReset);
+      this._renderSelectionState();
+    }
+    return this;
   }
 
   /**
@@ -631,6 +691,16 @@ class VanillaSmartSelect extends EventEmitter {
   }
 
   /**
+   * Re-read the options and the selection from the original <select>.
+   * Call it after changing the select directly (options added or removed,
+   * value set without a change event). Fires no event.
+   * @returns {VanillaSmartSelect} this for chaining
+   */
+  refresh() {
+    return this._refresh(false);
+  }
+
+  /**
    * Focus the select
    */
   focus() {
@@ -919,6 +989,16 @@ class VanillaSmartSelect extends EventEmitter {
       this.element.removeEventListener("invalid", this._invalidHandler);
       this._invalidHandler = null;
     }
+
+    if (this._nativeChangeHandler) {
+      this.element.removeEventListener("change", this._nativeChangeHandler);
+      this._nativeChangeHandler = null;
+    }
+    if (this._form && this._formResetHandler) {
+      this._form.removeEventListener("reset", this._formResetHandler);
+    }
+    this._form = null;
+    this._formResetHandler = null;
 
     if (this._madeElementMultiple) {
       this.element.multiple = false;

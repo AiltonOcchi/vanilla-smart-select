@@ -469,13 +469,15 @@ Os itens 6 e 8 a 13 da primeira rodada continuam abertos e entram nos lotes abai
 
 **Resolvido:** `removeOption()` desseleciona o item antes (emite `vs:unselect` e `vs:change`), remove do `data` e remove o `<option>` do select. `addOption()` não muta mais o array devolvido por `data()` (item 10 da primeira rodada) e não toca no select: a option só é criada quando o item é selecionado.
 
-#### 33. Sem sincronização de fora para dentro
+#### 33. ✅ Sem sincronização de fora para dentro
 
 **Evidência (confirmado):** `form.reset()` → nativo volta a `a`, `val()` continua `b`. `select.value = 'a'` + `change` → `val()` continua `b`. Não há método público para reler o DOM.
 
 **Sugestão:** escutar `reset` do formulário; expor `refresh()` que relê options e seleção do `<select>`. Reagir ao `change` nativo exige cuidado para não entrar em laço com o `change` que o próprio `_updateElement` dispara.
 
 **Compat:** minor.
+
+**Resolvido:** decisão D11, na branch `feat/external-sync`. Novo método público `refresh()` (relê options e seleção do `<select>`, sem eventos; mantém itens de `addOption()` e, com `data`, só relê a seleção). A instância escuta o `reset` do formulário (volta ao estado inicial no tick seguinte, respeitando `preventDefault`) e o `change` nativo disparado por código externo (o `change` da própria lib é marcado e ignorado; sem diferença de valor é no-op). Listeners removidos no `destroy()`. `MutationObserver` ficou de fora, como decidido. Testes em [__tests__/external-sync.test.js](__tests__/external-sync.test.js).
 
 #### 34. ✅ Combobox sem nome acessível; `<label for>` não funciona
 

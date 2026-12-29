@@ -78,7 +78,12 @@ class DataAdapter extends BaseAdapter {
         if (group.children.length > 0) {
           data.push(group);
         }
-      } else if (child.tagName === "OPTION") {
+      } else if (
+        child.tagName === "OPTION" &&
+        !child.hasAttribute(GENERATED_ATTR)
+      ) {
+        // Options the component generated hold a selection; they are not
+        // part of the integrator's list.
         const normalized = this._normalizeOption(child);
         // Skip empty placeholder options
         if (!this._isPlaceholder(normalized)) {
@@ -140,13 +145,78 @@ class DataAdapter extends BaseAdapter {
    * Load initial selection from element
    */
   loadInitialSelection() {
+    const previous = this.selection;
     const selectedOptions = this.$element.querySelectorAll("option:checked");
     this.selection = Array.from(selectedOptions)
       .map((opt) => this._normalizeOption(opt))
       // An empty-value option is the native way to say "nothing selected"
       .filter((item) => !this._isPlaceholder(item))
-      // Prefer the known data item (keeps its id type and custom fields)
-      .map((item) => this._findItem(item.id) || item);
+      // Prefer the known item (keeps its id type and custom fields): from
+      // the data, or one already selected (AJAX results, tags)
+      .map(
+        (item) =>
+          this._findItem(item.id) ||
+          previous.find((known) => String(known.id) === String(item.id)) ||
+          item,
+      );
+  }
+
+  /**
+   * Whether the selection is what the select currently holds
+   * @returns {boolean} True when they match
+   */
+  matchesElement() {
+    const checked = Array.from(this.$element.querySelectorAll("option:checked"))
+      .map((option) => option.value)
+      .filter((value) => value !== "");
+    const selected = this.selection.map((item) => String(item.id));
+
+    return (
+      checked.length === selected.length &&
+      checked.every((value) => selected.includes(value))
+    );
+  }
+
+  /**
+   * Re-read the selection from the select. Fires no event.
+   */
+  refreshSelection() {
+    this.loadInitialSelection();
+    this._syncElement();
+  }
+
+  /**
+   * Re-read options and selection from the select. Fires no event.
+   * @param {boolean} [afterReset] - The form was reset: go back to the
+   *   initial state
+   */
+  refresh(afterReset = false) {
+    if (afterReset) {
+      // Generated options are never part of the initial state. With them
+      // gone the browser settles on what a plain select shows after reset.
+      Array.from(this.$element.options).forEach((option) => {
+        if (option.hasAttribute(GENERATED_ATTR)) {
+          removeElement(option);
+        }
+      });
+    }
+
+    if (!Array.isArray(this.options.get("data"))) {
+      // Items added with addOption() have no <option> to be re-read from
+      const added = this.data.filter((item) =>
+        item.children
+          ? item.children.every((child) => !child.element)
+          : !item.element,
+      );
+      this.loadFromElement();
+      this.data = this.data.concat(added);
+    }
+
+    this.loadInitialSelection();
+    if (afterReset) {
+      this._applySelectedFlags();
+    }
+    this._syncElement();
   }
 
   /**
@@ -426,9 +496,15 @@ class DataAdapter extends BaseAdapter {
   _updateElement() {
     this._syncElement();
 
-    // Trigger native change event
+    // Trigger native change event. The flag lets the instance tell this
+    // event from one fired by code outside the component.
     const event = new Event("change", { bubbles: true });
-    this.$element.dispatchEvent(event);
+    this._dispatchingChange = true;
+    try {
+      this.$element.dispatchEvent(event);
+    } finally {
+      this._dispatchingChange = false;
+    }
   }
 
   /**

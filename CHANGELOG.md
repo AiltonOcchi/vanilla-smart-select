@@ -48,6 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A selected `<option value="">` is no longer treated as a selection: `val()` and `getSelected()` return `null` (they returned `""` and the option's data), and the clear button is not shown for it. In a single select without the `placeholder` option, the text of that option is displayed as the placeholder, so `<option value="">Choose...</option>` keeps showing "Choose...". The `<select>` itself is not changed and still submits `""`.
 - The results list follows the order of the HTML. Standalone options written before or between `<optgroup>` elements used to be listed after every group.
 
+### Added
+
+- `refresh()`: re-reads the options and the selection from the original `<select>` after you change it directly (options added or removed, value set without an event). Fires no event.
+- The component now follows `form.reset()`: it goes back to the initial selection together with the native `<select>`.
+- The component now follows a value set on the `<select>` by outside code that then dispatches a native `change` event (`select.value = 'b'; select.dispatchEvent(new Event('change', { bubbles: true }))`). No `vs:*` event is fired for it.
+
 ## [1.0.6] - 2026-08-15
 
 ### Fixed
